@@ -12,7 +12,7 @@ Test a WordPress theme against a local copy of production before and after updat
 
 The tests themselves live in each theme. The kit is configured by a `wp-test-kit.config.mjs` and a hooks module in the theme.
 
-Requirements: macOS or Linux, Docker, Node 20.11+, `curl`, `unzip`, `@wordpress/env` and `@playwright/test` in the theme's devDependencies.
+Requirements: macOS or Linux, Docker, Node 20.11+, `curl`, `unzip`, `@wordpress/env` and `@playwright/test` in the theme's devDependencies, and the theme in a git repository (`test:functional changed` and `check` read the changes from git). Composer is optional: linting runs it in wp-env's container when it isn't installed.
 
 ## Setup
 
@@ -38,6 +38,23 @@ Then import production:
    ```
 
 `env:reset-db` imports the newest dump from `env/data/db/`. It anonymizes the data and creates the admin (`<admin>` / `password`). The `users` hook then creates the test users, and the `urls` hook writes `env/urls.json`.
+
+### New project checklist
+
+1. Install and run `init` (above). Edit `wp-test-kit.config.mjs` and `tests/hooks.mjs`: the `urls` hook picks the pages every test visits.
+2. Import production and run `env:reset-db` (above).
+3. Block theme, or content edited in the block editor: set `templates: true` in `tests/e2e/editor.spec.mjs` and give the pages in the `urls` hook their post `id` ([Block-editor check](#block-editor-check)). With the Classic Editor, leave it as it is or delete the spec.
+4. Linting ([Linting](#linting)): `npx wp-test-kit init:lint`, check the prefix and text domain in `phpcs.xml.dist`, then `composer install` and `composer lint:baseline`. Without Composer on the host, run them in wp-env's container:
+
+   ```sh
+   npx wp-env run cli --env-cwd=wp-content/themes/<theme folder> composer install
+   npx wp-env run cli --env-cwd=wp-content/themes/<theme folder> composer lint:baseline
+   ```
+
+5. First runs: `npm run test:smoke`, `npm run test:functional` and `npm run test:editor` should pass. Then record the layout with `npm run test:visual:baseline`. Add functional tests for the theme's own features as you go ([Writing tests](#writing-tests)).
+6. Commit the config, `tests/`, the lint files and both baselines. `env/` and `.wp-env.override.json` stay out (`init` puts them into `.gitignore`).
+
+From then on: `npm run check` after a code change ([Commands](#commands)), and the steps in [Before/after an update](#beforeafter-an-update) around updates.
 
 ## Folders
 
@@ -231,9 +248,11 @@ Plugins under `excluded` are never loaded. Put caching, security, backup, mail a
 |---|---|
 | `TK_LABEL` | Name of the smoke report (`TK_LABEL=before npm run test:smoke`) |
 | `TK_FRESH=1` | Log in again (and let the project recompute cached expected values) |
-| `TK_WP_ENV=tests` | Use wp-env's tests site (port 8889) instead of the development site |
+| `TK_WP_ENV=tests` | Use wp-env's tests site (port 8889) instead of the development site (see below) |
 | `TK_BASE_URL` | Another site URL |
 | `TK_STORE` | Another store folder |
+
+**wp-env's tests site** (port 8889) runs next to the development site because wp-env always starts both, but no test or script uses it. It has its own database. On each start it gets the PHP settings and the selected plugin and theme versions, but the plugin set isn't activated and the DB updates don't run, so its database falls behind. It shares `env/data/uploads/`, `env/data/languages/` and `env/mu-plugins/` with the development site: generated files (Elementor's CSS, caches) and uploads one site writes or deletes change the other too. Use it as scratch space only (e.g. trying a theme or setting without touching the development database: export its database first, import it again afterwards), never to compare plugin sets.
 
 ## Troubleshooting
 
