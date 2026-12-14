@@ -1,0 +1,4 @@
+{
+	"$comment": "Extra pages for the smoke test, in addition to the ones the `urls` hook picks (tests/hooks.mjs). Paths are relative to the site URL; add \"user\": \"<login>\" for a page that needs a login.",
+	"pages": []
+}

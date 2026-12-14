@@ -1,0 +1,48 @@
+{
+	"name": "@stevygee/wp-test-kit",
+	"version": "0.1.0",
+	"description": "Test WordPress themes against a copy of production: plugin version store, wp-env setup from UpdraftPlus backups, smoke, visual and functional Playwright tests",
+	"type": "module",
+	"bin": {
+		"wp-test-kit": "bin/wp-test-kit.mjs"
+	},
+	"exports": {
+		".": "./src/index.mjs",
+		"./playwright": "./src/playwright/index.mjs",
+		"./step-reporter": "./src/playwright/step-reporter.mjs",
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"bin",
+		"src",
+		"php",
+		"mu-plugins",
+		"templates",
+		"CHANGELOG.md"
+	],
+	"engines": {
+		"node": ">=20.11"
+	},
+	"peerDependencies": {
+		"@playwright/test": ">=1.49",
+		"@wordpress/env": ">=10"
+	},
+	"keywords": [
+		"wordpress",
+		"wp-env",
+		"playwright",
+		"updraftplus",
+		"woocommerce",
+		"testing"
+	],
+	"repository": {
+		"type": "git",
+		"url": "git+ssh://git@github.com:stevygee/wp-test-kit.git"
+	},
+	"author": "Stefan Grassberger",
+	"license": "MIT",
+	"bugs": {
+		"url": "https://github.com/stevygee/wp-test-kit/issues"
+	},
+	"homepage": "https://github.com/stevygee/wp-test-kit#readme"
+}

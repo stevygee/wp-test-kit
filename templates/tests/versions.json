@@ -1,0 +1,10 @@
+{
+	"$comment": "Versions running on production. env:import-updraft fills this in from a backup. Plugins in `manual` are not on wordpress.org (premium): put them into the store with `npm run env:import-plugins`. Plugins in `excluded` are never loaded locally.",
+	"core": "6.9",
+	"themes": {},
+	"plugins": {},
+	"manual": [],
+	"excluded": {
+		"updraftplus": "Backups"
+	}
+}
