@@ -18,6 +18,7 @@
 		"php",
 		"mu-plugins",
 		"templates",
+		"lint-templates",
 		"CHANGELOG.md"
 	],
 	"engines": {

@@ -1,0 +1,82 @@
+<?xml version="1.0"?>
+<!--
+	PHP_CodeSniffer ruleset for the theme: WordPress Coding Standards
+	(WordPress-Extra, which includes WordPress-Core and the security sniffs).
+	`composer lint:phpcs` checks, `composer fix` applies the safe auto-fixes.
+	Findings that predate the linter are in phpcs.baseline.xml; new code is
+	checked in full.
+-->
+<ruleset name="__NAME__">
+	<description>WordPress Coding Standards for __NAME__.</description>
+
+	<file>.</file>
+	<exclude-pattern>/vendor/*</exclude-pattern>
+	<exclude-pattern>/node_modules/*</exclude-pattern>
+	<exclude-pattern>/env/*</exclude-pattern>
+	<exclude-pattern>/dist/*</exclude-pattern>
+	<exclude-pattern>/tests/*</exclude-pattern>
+	<exclude-pattern>/.phpstan-cache/*</exclude-pattern>
+
+	<arg name="extensions" value="php"/>
+	<arg name="parallel" value="8"/>
+	<arg name="cache" value=".phpcs-cache"/>
+	<arg value="ps"/>
+	<ini name="memory_limit" value="512M"/>
+
+	<rule ref="WordPress-Extra">
+		<!--
+			Its auto-fix moves the HTML after `?>` onto a new, indented line,
+			which changes the whitespace the templates output.
+		-->
+		<exclude name="Squiz.PHP.EmbeddedPhp"/>
+		<!-- `$i++` as a statement is idiomatic and has no effect on behaviour. -->
+		<exclude name="Universal.Operators.DisallowStandalonePostIncrementDecrement"/>
+	</rule>
+
+	<!--
+		Not part of WordPress-Extra, only of the full WordPress standard:
+		superglobal input must be unslashed and sanitised, and direct database
+		queries are flagged.
+	-->
+	<rule ref="WordPress.Security.ValidatedSanitizedInput"/>
+	<rule ref="WordPress.DB.DirectDatabaseQuery"/>
+
+	<!--
+		Short arrays instead of WordPress-Core's long arrays: uncomment both.
+		<exclude name="Universal.Arrays.DisallowShortArraySyntax"/> goes into
+		the WordPress-Extra rule above.
+	-->
+	<!-- <rule ref="Generic.Arrays.DisallowLongArraySyntax"/> -->
+
+	<rule ref="WordPress.WP.I18n">
+		<properties>
+			<property name="text_domain" type="array">
+				<element value="__TEXT_DOMAIN__"/>
+			</property>
+		</properties>
+	</rule>
+
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+		<properties>
+			<property name="prefixes" type="array">
+				<element value="__PREFIX__"/>
+			</property>
+		</properties>
+	</rule>
+
+	<!--
+		Block themes: block render files are included from inside
+		WP_Block::render(), so their variables are local, not globals.
+	-->
+	<!--
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound">
+		<exclude-pattern>/inc/block-*.php</exclude-pattern>
+	</rule>
+	<rule ref="WordPress.WP.GlobalVariablesOverride.Prohibited">
+		<exclude-pattern>/inc/block-*.php</exclude-pattern>
+	</rule>
+	<rule ref="WordPress.Files.FileName.NotHyphenatedLowercase">
+		<exclude-pattern>/src/*.asset.php</exclude-pattern>
+	</rule>
+	-->
+</ruleset>

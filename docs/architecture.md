@@ -9,13 +9,15 @@
 | `src/lib.mjs` | WP-CLI in the containers (`wp`, `sql`, `wpEval`, `wpEvalFile`, `wpEnvRun`), container lookup, versions, `syncCode` / `syncMuPlugins`, `activatePluginSet`, translations, plugin/theme header versions |
 | `src/quirks.mjs` | Built-in handling of common plugins (WooCommerce, Elementor, Borlabs Cookie, Discount Rules): `afterUpdates`, `afterReset`, `hideSelectors`, `blockAjaxActions`, applied when the plugin is in the selected set |
 | `src/env/*.mjs` | `env:*` commands. `updates.mjs` (`runUpdates`) is shared by `after-start` and `reset-db` |
-| `src/test/*.mjs` | `test:functional` (suite runner, `suitesFor()`), `test:overrides`, `test:compare` |
-| `src/playwright/` | Everything the browser tests import: `pw.mjs` (the project's Playwright), `fixtures.mjs` (`test`, `expect`), `configs.mjs` (`define*Config`), global setups, `auth.mjs`, `mail.mjs`, `pages.mjs`, `smoke.mjs`, `step-reporter.mjs`. `index.mjs` is the `./playwright` export |
+| `src/test/*.mjs` | `test:functional` (suite runner, `suitesFor()`), `test:overrides`, `test:compare`, `check` (`composer lint` + `test:functional changed`) |
+| `src/playwright/` | Everything the browser tests import: `pw.mjs` (the project's Playwright), `fixtures.mjs` (`test`, `expect`), `configs.mjs` (`define*Config`), global setups, `auth.mjs`, `mail.mjs`, `pages.mjs`, `smoke.mjs`, `editor.mjs` (block-editor check), `step-reporter.mjs`. `index.mjs` is the `./playwright` export |
 | `src/index.mjs` | The main export: Node helpers for specs, hooks and scripts |
 | `src/init.mjs` | `init`: copies `templates/`, patches `.wp-env.json`, `.gitignore` and `package.json` |
+| `src/init-lint.mjs` | `init:lint`: copies `lint-templates/` with the placeholders (`__PREFIX__`, `__TEXT_DOMAIN__`, `__PHP__`…) filled in, adds WooCommerce stubs when WooCommerce is in the plugin set |
 | `mu-plugins/wp-test-kit.php` | Copied into the project's `env/mu-plugins/`: memory limit, mail to files, Action Scheduler off, per-request PHP log (`X-Test-Id`) |
 | `php/replace-in-objects.php` | URL replacement inside serialized objects in `wp_options` (WP-CLI's search-replace skips them) |
 | `templates/` | Starter files for `init` (they must work as they are) |
+| `lint-templates/` | Starter files for `init:lint` (Composer, PHPCS, PHPStan) |
 
 ## How a run fits together
 
@@ -38,6 +40,11 @@
 - **Browser isolation**: the browser sends everything except the site's own host to a proxy that doesn't exist (cheaper than routing every request through Node). Any request to another host that still gets an answer fails the test.
 
 ## Pitfalls
+
+- The PHPCS config must exclude `.phpstan-cache/` (PHPStan writes PHP files there): otherwise PHPCS checks thousands of cache files, runs out of memory and puts them into its baseline.
+- PHPStan can't ignore or baseline "class extends unknown class": the project needs a stub of that class (`scanFiles`).
+- The block editor's validation in current WordPress is lenient for some blocks (a paragraph accepts any markup as its content), so a test post for the editor check needs blocks with a fixed structure, e.g. a heading whose level doesn't match its tag.
+- Uploads are shared by the sites of a project. Removing generated files there (Elementor's CSS) breaks styles until they're generated again.
 
 - Deleting and recreating a bind-mounted folder leaves the container with a "Stale file handle". Empty it instead (see `syncMuPlugins`).
 - wp-env doesn't show the output of lifecycle scripts. To see what `env:after-start` did, run `npm run env:sync` or check the site.

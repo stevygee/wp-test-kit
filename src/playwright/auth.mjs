@@ -79,11 +79,15 @@ async function sessionWorks( login ) {
 	}
 }
 
-/** Make sure every session file exists, is recent and still works. */
-export async function ensureSessions() {
+/**
+ * Make sure every session file exists, is recent and still works: the admin
+ * and the test users, or only the logins in `only`.
+ */
+export async function ensureSessions( { only = null } = {} ) {
 	mkdirSync( AUTH_DIR, { recursive: true } );
 	const users = existsSync( TEST_USERS_FILE ) ? testUsers() : [];
-	const logins = [ [ ADMIN.login, ADMIN.password ], ...users.map( ( u ) => [ u.login, u.password ?? TEST_USER_PASSWORD ] ) ];
+	const logins = [ [ ADMIN.login, ADMIN.password ], ...users.map( ( u ) => [ u.login, u.password ?? TEST_USER_PASSWORD ] ) ]
+		.filter( ( [ login ] ) => ! only || only.includes( login ) );
 	const usersWritten = existsSync( TEST_USERS_FILE ) ? statSync( TEST_USERS_FILE ).mtimeMs : 0;
 	const checks = await Promise.all( logins.map( async ( [ login ] ) => {
 		const file = authFile( login );

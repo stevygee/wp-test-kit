@@ -24,6 +24,8 @@ const SCRIPTS = {
 	'test:visual': 'playwright test -c tests/playwright.visual.config.mjs',
 	'test:visual:report': 'playwright show-report env/visual-report',
 	'test:compare': 'wp-test-kit test:compare',
+	'test:editor': 'playwright test -c tests/playwright.editor.config.mjs',
+	check: 'wp-test-kit check',
 };
 
 const GITIGNORE = [ '/env/', '/.wp-env.override.json' ];

@@ -14,7 +14,7 @@ No build step, no dependencies of its own: plain ESM (`.mjs`), Node ≥ 20.11.
 
 - `node bin/wp-test-kit.mjs help`: list commands (`init`, `env:*`, `test:*`)
 - `for f in $(find src bin -name '*.mjs'); do node --check $f; done`: syntax check
-- `npm pack --dry-run`: what ships (the `files` list in `package.json`: `bin`, `src`, `php`, `mu-plugins`, `templates`, `CHANGELOG.md`; `docs/` and `CLAUDE.md` don't ship)
+- `npm pack --dry-run`: what ships (the `files` list in `package.json`: `bin`, `src`, `php`, `mu-plugins`, `templates`, `lint-templates`, `CHANGELOG.md`; `docs/` and `CLAUDE.md` don't ship)
 
 ## Testing changes
 
@@ -22,6 +22,8 @@ There are no tests in this repo. Check changes in a reference project: a theme n
 
 - env scripts: `npm run env:use`, `npx wp-env start`, `npm run env:reset-db` (≈2 min, replaces its database)
 - browser tooling: `npm run test:functional` (≈3 min; expected: all passed), `npm run test:smoke` then `npm run test:compare` (no new problems), `npm run test:visual`
+- linting / `check`: `composer lint` and `npm run check` there (expected: lint passes with the baselines)
+- block-editor check: the reference project may use the Classic Editor. Then test on wp-env's tests site (`TK_WP_ENV=tests`): export its DB first, activate a block theme, deactivate Classic Editor, create posts with broken blocks, run a config from the scratchpad that imports the kit by absolute path, and import the DB again afterwards
 - `init`: run `node <this repo>/bin/wp-test-kit.mjs init` in an empty folder in the scratchpad (with a `style.css` and `package.json`), then `wp-test-kit test:functional list` there to see that the config loads
 
 Never run `env:import-updraft` there just to test. It replaces the theme's `env/data/uploads/` and its `tests/versions.json`.
@@ -35,6 +37,6 @@ Never run `env:import-updraft` there just to test. It replaces the theme's `env/
 - PHP that runs in the containers: project files via `wpEvalFile( 'tests/php/x.php' )`, kit files from `php/` via `wpEvalFile( join( KIT_DIR, 'php/x.php' ) )`. The containers can only see the theme folder, so `containerPath()` copies kit files into `env/.wp-test-kit/`.
 - Never delete a bind-mounted folder (`env/mu-plugins/`, `env/data/uploads/`, `env/data/languages/`); empty it instead.
 - Commands keep their npm script names (`env:use`, `test:functional`…), and messages refer to them as `npm run <name>` (that's what `init` sets up). Environment variables start with `TK_`.
-- `init` never overwrites a file. Templates in `templates/` must run as they are.
+- `init` and `init:lint` never overwrite a file. Templates in `templates/` must run as they are.
 - Code style: WordPress-like JS (tabs, spaces inside parentheses and brackets), small functions, a header comment per file saying what it does and how it's used.
 - Versioning: semver. Breaking changes to config fields, hooks, exports or command names need a major bump while ≥ 1.0 (a minor bump while 0.x) and a migration note in `CHANGELOG.md`.

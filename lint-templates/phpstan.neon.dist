@@ -1,0 +1,26 @@
+# PHPStan for the theme, with WordPress stubs and types from
+# szepeviktor/phpstan-wordpress (loaded by phpstan/extension-installer).
+# `composer lint:phpstan` checks. Findings that predate the linter are in
+# phpstan-baseline.neon; new code is checked in full.
+includes:
+	- phpstan-baseline.neon
+
+parameters:
+	level: 5
+	phpVersion: __PHP_ID__
+	paths:
+		- .
+	excludePaths:
+		analyseAndScan:
+			- vendor (?)
+			- node_modules (?)
+			- env (?)
+			- dist (?)
+			- tests (?)
+	tmpDir: .phpstan-cache
+	# Functions and classes of plugins the theme calls: stubs (scanFiles) or
+	# ignoreErrors with the reason, e.g.
+	# ignoreErrors:
+	# 	-
+	# 		identifier: function.notFound
+	# 		message: '#^Function rwmb_meta not found\.$#'

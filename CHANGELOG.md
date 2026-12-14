@@ -4,6 +4,11 @@ All notable changes to `@stevygee/wp-test-kit`. Versions follow [semver](https:/
 
 ## Unreleased
 
+- `init:lint`: PHP linting starter (PHPCS with the WordPress Coding Standards, PHPStan with WordPress and WooCommerce types, baselines) from `lint-templates/`.
+- `check`: `composer lint`, then `test:functional changed`. `init` adds the npm scripts `check` and `test:editor`.
+- Block-editor check: `defineEditorTests()` and `defineEditorConfig()` (invalid and unregistered blocks, editor JavaScript errors; posts by the `id` in `env/urls.json`, the theme's templates and template parts). Starter files `tests/playwright.editor.config.mjs` and `tests/e2e/editor.spec.mjs`.
+- `ensureSessions( { only } )`: refresh only some logins.
+
 ## 0.1.0
 
 First version.

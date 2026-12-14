@@ -3,8 +3,9 @@ import { parseJsonOutput, wpEval } from '@stevygee/wp-test-kit';
 
 /**
  * Pages the tests visit (env/urls.json), picked from the database after
- * env:reset-db: [{ name, path, id?, user? }]. Pick by rule, not by ID, so the
- * same pages come up with a newer database copy.
+ * env:reset-db: [{ name, path, id?, user? }]. `id` is the post whose content
+ * the page shows (the block-editor check opens it). Pick by rule, not by ID, so
+ * the same pages come up with a newer database copy.
  */
 export function urls() {
 	const found = parseJsonOutput( wpEval( `echo wp_json_encode( array(

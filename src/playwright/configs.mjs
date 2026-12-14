@@ -128,3 +128,23 @@ export function defineVisualConfig( { stylePath, ...overrides } = {} ) {
 		projects: viewports(),
 	}, overrides );
 }
+
+/**
+ * Block-editor check (tests/e2e/editor.spec.mjs, see editor.mjs): desktop
+ * only, logged in as the admin.
+ */
+export function defineEditorConfig( overrides = {} ) {
+	return merge( {
+		testDir: join( testsDir, 'e2e' ),
+		testMatch: /editor\.spec\.mjs$/,
+		outputDir: join( ENV_DIR, 'test-results-editor' ),
+		globalSetup: join( here, 'editor-setup.mjs' ),
+		workers: 4,
+		fullyParallel: true,
+		retries: 0,
+		timeout: 90_000,
+		reporter: [ [ 'list' ] ],
+		use: { ...baseUse(), trace: 'retain-on-failure' },
+		projects: [ { name: 'desktop', use: DESKTOP } ],
+	}, overrides );
+}

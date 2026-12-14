@@ -2,6 +2,7 @@
 // wp-test-kit <command> [arguments]: see `wp-test-kit help`.
 const COMMANDS = {
 	init: [ '../src/init.mjs', 'set up a theme for wp-test-kit (config, wp-env files, test configs, npm scripts)' ],
+	'init:lint': [ '../src/init-lint.mjs', 'set up PHP linting (PHPCS + WordPress Coding Standards, PHPStan, baselines)' ],
 	'env:use': [ '../src/env/use.mjs', 'select core/theme/plugin versions: [slug=version|slug=latest …] [--latest] [--allow-missing]' ],
 	'env:sync': [ '../src/env/sync.mjs', 'copy the selected versions into wp-env\'s WordPress installs [--force]' ],
 	'env:after-start': [ '../src/env/after-start.mjs', 'wp-env afterStart hook' ],
@@ -13,6 +14,7 @@ const COMMANDS = {
 	'test:functional': [ '../src/test/functional.mjs', 'run functional suites: [suite …|changed[:base]|list] [playwright args]' ],
 	'test:overrides': [ '../src/test/overrides.mjs', 'compare template overrides with the plugins\' templates' ],
 	'test:compare': [ '../src/test/compare.mjs', 'compare two smoke-test reports: [before after]' ],
+	check: [ '../src/test/check.mjs', 'after a code change: composer lint, then the functional suites for the changes: [base branch]' ],
 };
 
 const [ name, ...args ] = process.argv.slice( 2 );

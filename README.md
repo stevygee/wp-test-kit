@@ -6,6 +6,8 @@ Test a WordPress theme against a local copy of production before and after updat
 - **Plugin version store** shared by all your projects, so you can switch any plugin to another version and back in seconds.
 - **wp-env** setup with fast WP-CLI (`docker exec` plus an opcache file cache) and a tuned PHP opcache.
 - **Playwright** configs and fixtures: requests to other hosts are blocked so live tracking and payment accounts are never contacted, logins are saved, and mails are captured.
+- **Block-editor check**: opens posts, templates and template parts in the editor and fails on invalid or unregistered blocks.
+- **PHP linting** starter (PHPCS with the WordPress Coding Standards, PHPStan) with baselines, and one `check` command for after a code change.
 - **Runners**: smoke reports with a before/after comparison, a visual baseline, functional suites with a `changed` mode that runs only the suites the uncommitted changes touch, and a check for outdated template overrides.
 
 The tests themselves live in each theme. The kit is configured by a `wp-test-kit.config.mjs` and a hooks module in the theme.
@@ -113,9 +115,11 @@ All commands are `wp-test-kit <command>`; `init` sets up npm scripts with the sa
 | `env:users`, `env:urls` | Run the `users` / `urls` hook alone (after `env:users`, run `env:urls` too if pages depend on the users) |
 | `test:functional [suite…\|changed[:base]\|list] [playwright args]` | Functional suites (see below) |
 | `test:overrides` | Compare `@version` headers of template overrides with the selected plugin version's templates; exit code 1 when one is outdated |
+| `init:lint` | Set up PHP linting (see [Linting](#linting)) |
+| `check [base branch]` | After a code change: `composer lint` (if `composer.json` has a `lint` script; Composer on the host, or in wp-env's cli container when it isn't installed), then `test:functional changed[:base]` (if there are suites). Exit code 1 when either fails |
 | `test:compare [before after]` | Compare the two newest smoke reports: new PHP messages, console errors, failed requests, status and redirect changes. Exit code 1 when something is new |
 
-Smoke and visual tests run with Playwright directly (`playwright test -c tests/playwright.config.mjs`, `… -c tests/playwright.visual.config.mjs [--update-snapshots=all]`).
+Smoke, visual and editor tests run with Playwright directly (`playwright test -c tests/playwright.config.mjs`, `… -c tests/playwright.visual.config.mjs [--update-snapshots=all]`, `… -c tests/playwright.editor.config.mjs`).
 
 ## Configuration
 
@@ -145,7 +149,7 @@ Smoke and visual tests run with Playwright directly (`playwright test -c tests/p
 `tests/hooks.mjs` can export:
 
 - `users( { password } )`: create test users after `env:reset-db` and return `[ { login, … } ]`. Each user can bring its own `password`. Extra fields (group, ID…) are kept for the tests (`testUser( { group: 'customer' } )`).
-- `urls()`: return the pages to visit, `[ { name, path, id?, user? } ]`. Pages with a `user` are opened logged in as that user. Pick pages by rule, not by ID, so they still work with a newer database copy. Without this hook, only the home page is visited.
+- `urls()`: return the pages to visit, `[ { name, path, id?, user? } ]`. `id` is the post whose content the page shows; the block-editor check opens it. Pages with a `user` are opened logged in as that user. Pick pages by rule, not by ID, so they still work with a newer database copy. Without this hook, only the home page is visited.
 - `afterReset( { productionUrl, localUrl, productionHost, localHost } )`: anything a local copy needs after the import.
 - `afterUpdates()`: runs after the DB updates, on every start and after `env:reset-db`.
 
@@ -174,7 +178,35 @@ import { ADMIN, sql, wp, wpEval, wpEvalFile } from '@stevygee/wp-test-kit';
 - **Expected values** should come from the database (computed in PHP), never hard-coded names, prices or counts, so the tests keep working with a newer production copy. Skip with a clear message when the database has no matching data.
 - **Speed**: page loads take most of the time, so visit each page as few times as possible. Make checks on the same page steps of one test (`test.step()` with `expect.soft()`), and put checks that change the page last. To see where the time goes, add `--reporter=list,./node_modules/@stevygee/wp-test-kit/src/playwright/step-reporter.mjs`.
 
-Playwright configs: `defineSmokeConfig()`, `defineFunctionalConfig()` and `defineVisualConfig( { stylePath } )` take overrides. `use` and `expect` are merged one level deep, and a `globalSetup` runs after the kit's own. Projects are `desktop` (1440×900 Chrome) and `mobile` (Pixel 7), plus one per functional group.
+Playwright configs: `defineSmokeConfig()`, `defineFunctionalConfig()`, `defineVisualConfig( { stylePath } )` and `defineEditorConfig()` take overrides. `use` and `expect` are merged one level deep, and a `globalSetup` runs after the kit's own. Projects are `desktop` (1440×900 Chrome) and `mobile` (Pixel 7), plus one per functional group.
+
+## Block-editor check
+
+For block themes and sites that edit content in the block editor: after a WordPress or plugin update, blocks whose saved markup no longer matches what the block produces show "This block contains unexpected or invalid content", and blocks of a removed plugin show up as unsupported. Neither shows on the front end. `tests/e2e/editor.spec.mjs` (run with `npm run test:editor`):
+
+```js
+import { defineEditorTests } from '@stevygee/wp-test-kit/playwright';
+defineEditorTests( { templates: true } );
+```
+
+It opens each page with an `id` in `env/urls.json` in the editor as the admin, and with `templates: true` every block template and template part of the active theme in the site editor. A test fails on invalid blocks (with the editor's reason, e.g. "Expected tag name h3, instead saw h2"), unregistered block types and JavaScript errors in the editor. Options: `pages` (names in `env/urls.json`; default all with an `id`), `posts` (more post IDs), `templates`, `ignoreConsole` (RegExps of console errors to ignore). Errors from the blocked requests to other hosts are always ignored. With the Classic Editor plugin, posts don't open in the block editor and the test says so.
+
+## Linting
+
+```sh
+npx wp-test-kit init:lint
+composer install
+composer lint:baseline   # record the findings in today's code
+composer lint            # passes; new code is checked in full
+```
+
+`init:lint` adds Composer dev dependencies (PHPCS with the WordPress Coding Standards, WordPress-Extra; PHPStan level 5 with WordPress types; WooCommerce stubs when WooCommerce is in `tests/versions.json`), `phpcs.xml.dist`, `phpstan.neon.dist`, an empty PHPStan baseline, the caches in `.gitignore`, and the npm scripts `lint` and `check`. It fills in the prefix (the folder name, `-` → `_`), the text domain (`Text Domain` in `style.css`) and the PHP version (`phpVersion` in `.wp-env.json`); check those in the two files. It never overwrites a file.
+
+The baselines (`phpcs.baseline.xml`, `phpstan-baseline.neon`) hold the findings that were there when linting started, so `composer lint` passes and fails only on new ones. Fix old findings over time and run `composer lint:baseline` again to shrink them; `composer fix` corrects formatting automatically (check the diff). Typical project settings:
+
+- Template overrides (copies of plugin templates) fire the plugin's hooks and use the template loader's variables: exclude them from `WordPress.NamingConventions.PrefixAllGlobals` and ignore PHPStan's `variable.undefined` there.
+- Plugin functions and classes the theme calls: a stubs package (`scanFiles`), a small stub file of the classes the theme extends (PHPStan can't ignore "extends unknown class"), or an `ignoreErrors` entry with the reason.
+- Strings reused from a plugin's text domain: add that domain to `WordPress.WP.I18n`'s `text_domain`.
 
 ## Safety of the local copy
 
@@ -202,6 +234,11 @@ Plugins under `excluded` are never loaded. Put caching, security, backup, mail a
 | `TK_WP_ENV=tests` | Use wp-env's tests site (port 8889) instead of the development site |
 | `TK_BASE_URL` | Another site URL |
 | `TK_STORE` | Another store folder |
+
+## Troubleshooting
+
+- **Pages without styles, requests to `uploads/elementor/css/` answered with 404**: Elementor's generated CSS is missing. Run `npx wp-test-kit env:after-start`, which flushes it so Elementor generates it again.
+- **Every admin page shows "Database update required"**: run `wp core update-db` on that site, or `env:reset-db`. Seen on wp-env's tests site (`TK_WP_ENV=tests`).
 
 ## Development
 
