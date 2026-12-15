@@ -4,6 +4,7 @@ All notable changes to `@stevygee/wp-test-kit`. Versions follow [semver](https:/
 
 ## Unreleased
 
+- Captured mails list their attachments (`attachments: [ { name, size, type } ]`).
 - Multisite backups: config `site` (blog ID or domain) picks the site to import as a single site. `env:import-updraft` takes only its uploads; `env:reset-db` leaves out the other sites' tables, copies network settings into the site's options, keeps only the site's users and roles, renames its tables, replaces its uploads URL, and activates only the plugins active on that site (`env/site-plugins.json`).
 - `env:reset-db` lists plugins active on production that aren't in `tests/versions.json` (and, for single sites, the reverse).
 - `env:import-updraft` sets `core` in `tests/versions.json` from the dump header, and warns when the dump's PHP version differs from `.wp-env.json`.

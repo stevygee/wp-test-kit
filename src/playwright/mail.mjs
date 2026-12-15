@@ -14,7 +14,7 @@ export function resetMailDir() {
 	mkdirSync( MAIL_DIR, { recursive: true } );
 }
 
-/** Mails as { to: [], subject, message, headers, time } (time in seconds), oldest first. */
+/** Mails as { to: [], subject, message, headers, attachments: [ { name, size, type } ], time } (time in seconds), oldest first. */
 export function mails( { to, since = 0 } = {} ) {
 	if ( ! existsSync( MAIL_DIR ) ) {
 		return [];
