@@ -194,13 +194,29 @@ export function configureContainers() {
  * container isn't running.
  */
 export function wordpressDir( service ) {
+	const mount = containerMounts( service ).find( ( m ) => m.Destination === '/var/www/html' );
+	return mount ? mount.Source.replace( /^\/host_mnt/, '' ) : null;
+}
+
+/**
+ * Plugins and themes wp-env mounts into a web server service on its own, from
+ * .wp-env.json (or its override): local folders, git and zip sources, and
+ * `mappings` into wp-content/plugins or wp-content/themes. As paths like
+ * "plugins/my-plugin", relative to wp-content.
+ */
+export function mountedCode( service ) {
+	return new Set( containerMounts( service )
+		.map( ( m ) => m.Destination.match( /^\/var\/www\/html\/wp-content\/((?:plugins|themes)\/[^/]+)\/?$/ )?.[ 1 ] )
+		.filter( Boolean ) );
+}
+
+function containerMounts( service ) {
 	const name = container( service );
 	if ( ! name ) {
-		return null;
+		return [];
 	}
 	const [ info ] = JSON.parse( execFileSync( 'docker', [ 'inspect', name ], { encoding: 'utf8' } ) );
-	const mount = info.Mounts.find( ( m ) => m.Destination === '/var/www/html' );
-	return mount ? mount.Source.replace( /^\/host_mnt/, '' ) : null;
+	return info.Mounts;
 }
 
 // Records which versions were copied into a site's wp-content.
@@ -212,7 +228,9 @@ const COPIED_FILE = '.wp-test-kit-versions.json';
  * ~/.wp-env/<hash>/wordpress-* and tests-wordpress-*; each is shared by the
  * site's web server and WP-CLI container). Only versions that changed since
  * the last copy are copied. APFS clones (cp -c) make a copy nearly instant
- * and take almost no disk space.
+ * and take almost no disk space. Plugins and themes that .wp-env.json mounts
+ * (mountedCode()) are left out, e.g. a plugin developed next to the theme: the
+ * mounted folder is what runs, so a copy would only hide under the mount.
  */
 export function syncCode( { force = false } = {} ) {
 	const versions = readActiveVersions();
@@ -233,9 +251,20 @@ export function syncCode( { force = false } = {} ) {
 		const contentDir = join( dir, 'wp-content' );
 		const recordFile = join( contentDir, COPIED_FILE );
 		const copied = ! force && existsSync( recordFile ) ? readJson( recordFile ) : {};
-		const changed = Object.keys( wanted ).filter( ( path ) => copied[ path ] !== wanted[ path ].version );
-		const removed = Object.keys( copied ).filter( ( path ) => ! wanted[ path ] );
+		const mounted = mountedCode( service );
+		const skipped = Object.keys( wanted ).filter( ( path ) => mounted.has( path ) );
+		if ( skipped.length && service === 'wordpress' ) {
+			console.log( `Mounted by .wp-env.json, not copied from the store: ${ skipped.join( ', ' ) }` );
+		}
+		const copy = Object.keys( wanted ).filter( ( path ) => ! mounted.has( path ) );
+		const changed = copy.filter( ( path ) => copied[ path ] !== wanted[ path ].version );
+		// Never delete a mounted path: on the host it's the mount point, and a
+		// stale copy from before it was mounted only hides under the mount.
+		const removed = Object.keys( copied ).filter( ( path ) => ! copy.includes( path ) && ! mounted.has( path ) );
 		if ( ! changed.length && ! removed.length ) {
+			if ( Object.keys( copied ).some( ( path ) => mounted.has( path ) ) ) {
+				writeJson( recordFile, Object.fromEntries( copy.map( ( path ) => [ path, wanted[ path ].version ] ) ) );
+			}
 			continue;
 		}
 		const started = Date.now();
@@ -252,7 +281,7 @@ export function syncCode( { force = false } = {} ) {
 				execFileSync( 'cp', [ '-R', wanted[ path ].source, target ] );
 			}
 		}
-		writeJson( recordFile, Object.fromEntries( Object.entries( wanted ).map( ( [ path, { version } ] ) => [ path, version ] ) ) );
+		writeJson( recordFile, Object.fromEntries( copy.map( ( path ) => [ path, wanted[ path ].version ] ) ) );
 		console.log( `${ service }: copied ${ changed.length }, removed ${ removed.length } (${ ( ( Date.now() - started ) / 1000 ).toFixed( 1 ) } s) into ${ contentDir.replace( process.env.HOME, '~' ) }` );
 	}
 }

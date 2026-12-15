@@ -240,6 +240,7 @@ Plugins under `excluded` are never loaded. Put caching, security, backup, mail a
 - wp-env's default opcache holds 4,000 files, and WordPress plus a large plugin set has about 50,000. The afterStart hook raises the limits in both web server containers: pages took about 0.65 s instead of 1.2 s.
 - WP-CLI runs with `docker exec` instead of `wp-env run` (≈7 s per call), with PHP's file cache in the container: ≈1 s per call instead of ≈3 s.
 - Plugins and themes aren't mounted. They're copied (APFS clones: instant, no disk space) into wp-env's WordPress installs, and only versions that changed are copied. Uploads, translations, mu-plugins and the theme stay mounted.
+- A plugin or theme that `.wp-env.json` mounts itself (`"plugins": [ "../my-plugin" ]`, a git or zip source, or `mappings`), e.g. one you develop next to the theme, isn't copied: the mounted version runs. Keep it in `tests/versions.json` so it's activated; `env:use` still wants its production version in the store (or `--allow-missing`).
 - Most of a page's time is the site's own AJAX requests after load, which the tests wait for. Routing files through Playwright to cache them made pages slower.
 
 ## Environment variables
