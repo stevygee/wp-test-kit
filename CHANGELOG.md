@@ -4,6 +4,9 @@ All notable changes to `@stevygee/wp-test-kit`. Versions follow [semver](https:/
 
 ## Unreleased
 
+- Multisite backups: config `site` (blog ID or domain) picks the site to import as a single site. `env:import-updraft` takes only its uploads; `env:reset-db` leaves out the other sites' tables, copies network settings into the site's options, keeps only the site's users and roles, renames its tables, replaces its uploads URL, and activates only the plugins active on that site (`env/site-plugins.json`).
+- `env:reset-db` lists plugins active on production that aren't in `tests/versions.json` (and, for single sites, the reverse).
+- `env:import-updraft` sets `core` in `tests/versions.json` from the dump header, and warns when the dump's PHP version differs from `.wp-env.json`.
 - Plugins and themes that `.wp-env.json` mounts (e.g. a plugin developed next to the theme) are no longer copied from the store on start; the mounted version runs.
 - `init:lint`: PHP linting starter (PHPCS with the WordPress Coding Standards, PHPStan with WordPress and WooCommerce types, baselines) from `lint-templates/`.
 - `check`: `composer lint`, then `test:functional changed`. `init` adds the npm scripts `check` and `test:editor`.

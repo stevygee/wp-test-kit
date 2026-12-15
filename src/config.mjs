@@ -44,6 +44,7 @@ export const config = {
 	slug: user.slug ?? basename( ROOT ),
 	host: user.host ?? 'localhost',
 	admin: user.admin ?? 'test-admin',
+	site: user.site,
 	testsDir,
 	versions: user.versions ?? `${ testsDir }/versions.json`,
 	fixtures: user.fixtures ?? `${ testsDir }/fixtures.json`,
@@ -77,6 +78,8 @@ export const AUTH_DIR = join( ENV_DIR, 'auth' );
 export const URLS_FILE = join( ENV_DIR, 'urls.json' );
 export const TEST_USERS_FILE = join( ENV_DIR, 'test-users.json' );
 export const ACTIVE_VERSIONS_FILE = join( ENV_DIR, 'active-versions.json' );
+/** Multisite: the plugins active on the imported site (written by env:reset-db). */
+export const SITE_PLUGINS_FILE = join( ENV_DIR, 'site-plugins.json' );
 export const MU_PLUGINS_DIR = join( ENV_DIR, 'mu-plugins' );
 /** Copies of the kit's PHP helpers, where the containers can see them. */
 export const KIT_PHP_DIR = join( ENV_DIR, '.wp-test-kit' );

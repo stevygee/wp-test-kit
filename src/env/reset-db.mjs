@@ -3,15 +3,17 @@
 //   env:reset-db                         newest dump in env/data/db/
 //   env:reset-db env/data/db/site.sql.gz
 //
-// Steps: import → rename the table prefix to wp_ → point URLs at the local
-// site → anonymize personal data → create a local admin → activate the
-// plugin set → run DB updates → project hook `afterReset` → test users →
+// Steps: import → (multisite: make the chosen site a single site) → rename
+// the table prefix to wp_ → point URLs at the local site → anonymize personal
+// data → create a local admin → activate the plugin set (and compare it with
+// production's) → run DB updates → project hook `afterReset` → test users →
 // smoke-test pages.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { ADMIN, CONTAINER_PROJECT_DIR, DATA_DIR, KIT_DIR, ROOT, SITE_URL, projectHooks } from '../config.mjs';
-import { activatePluginSet, fail, rel, sql, wp, wpEvalFile } from '../lib.mjs';
+import { ADMIN, CONTAINER_PROJECT_DIR, DATA_DIR, KIT_DIR, ROOT, SITE_PLUGINS_FILE, SITE_URL, projectHooks } from '../config.mjs';
+import { activatePluginSet, fail, readActiveVersions, rel, sql, wp, wpEvalFile, writeJson } from '../lib.mjs';
+import { chosenSite, describeSite, extractSite, pluginFiles, readDumpHeader, writeFilteredDump } from './multisite.mjs';
 import { activeQuirks } from '../quirks.mjs';
 import { runUpdates } from './updates.mjs';
 import { createTestUsers } from './users.mjs';
@@ -28,35 +30,59 @@ export default async function resetDb( args ) {
 		fail( 'The dump must be inside the project folder (the containers only see that).' );
 	}
 
+	const site = chosenSite( readDumpHeader( dump ) );
 	let sqlFile = dump;
-	if ( dump.endsWith( '.gz' ) ) {
+	if ( site ) {
+		console.log( `Multisite backup: importing ${ describeSite( site ) }` );
+		sqlFile = join( DB_DIR, '.import.sql' );
+		console.log( `Unpacking ${ basename( dump ) } without the other sites' tables…` );
+		writeFilteredDump( dump, sqlFile, site );
+	} else if ( dump.endsWith( '.gz' ) ) {
 		sqlFile = join( DB_DIR, '.import.sql' );
 		console.log( `Unpacking ${ basename( dump ) }…` );
 		execFileSync( 'sh', [ '-c', 'gunzip -c "$1" > "$2"', 'sh', dump, sqlFile ] );
 	}
 
-	const prefix = detectPrefix( sqlFile );
+	const prefix = site ? site.prefix : detectPrefix( sqlFile );
 	console.log( `Importing ${ basename( dump ) } (table prefix ${ prefix })…` );
 	wp( [ 'db', 'reset', '--yes' ] );
-	wp( [ 'db', 'import', `${ CONTAINER_PROJECT_DIR }/${ rel( sqlFile ) }` ] );
-	if ( sqlFile !== dump ) {
-		rmSync( sqlFile );
+	try {
+		wp( [ 'db', 'import', `${ CONTAINER_PROJECT_DIR }/${ rel( sqlFile ) }` ] );
+	} finally {
+		if ( sqlFile !== dump ) {
+			rmSync( sqlFile, { force: true } );
+		}
 	}
+
+	const networkPlugins = site ? extractSite( site ).networkPlugins : [];
 
 	if ( prefix !== 'wp_' ) {
 		renamePrefix( prefix );
 	}
 
+	const productionPlugins = [ ...pluginFiles( sql( "SELECT option_value FROM wp_options WHERE option_name = 'active_plugins'" ) ), ...networkPlugins ];
 	const productionUrl = sql( "SELECT option_value FROM wp_options WHERE option_name = 'home'" );
 	const localUrl = SITE_URL;
+	// A network's other sites keep their uploads in <main site>/wp-content/uploads/sites/<id>/,
+	// which env:import-updraft moved to the top of env/data/uploads/.
+	const uploads = [];
+	if ( site && site.uploadsUrl !== `${ productionUrl }/wp-content/uploads` ) {
+		uploads.push( [ site.uploadsUrl, `${ localUrl }/wp-content/uploads` ] );
+		uploads.push( [ site.uploadsUrl.replace( /^https?:/, '' ), `${ localUrl.replace( /^https?:/, '' ) }/wp-content/uploads` ] );
+	}
 	console.log( `Replacing ${ productionUrl } → ${ localUrl }…` );
 	const productionHost = productionUrl.replace( /^https?:/, '' );
 	const localHost = localUrl.replace( /^https?:/, '' );
 	const replace = ( from, to ) => wp( [ 'search-replace', from, to, '--all-tables', '--precise', '--skip-plugins', '--skip-themes', '--quiet' ] );
-	replace( productionUrl, localUrl );
-	replace( productionHost, localHost );
 	// Page builders store their data as JSON with escaped slashes (https:\/\/…).
 	const escape = ( url ) => url.replace( /\//g, '\\/' );
+	for ( const [ from, to ] of uploads ) {
+		console.log( `Replacing ${ from } → ${ to }…` );
+		replace( from, to );
+		replace( escape( from ), escape( to ) );
+	}
+	replace( productionUrl, localUrl );
+	replace( productionHost, localHost );
 	replace( escape( productionUrl ), escape( localUrl ) );
 	replace( escape( productionHost ), escape( localHost ) );
 
@@ -66,7 +92,14 @@ export default async function resetDb( args ) {
 	console.log( `Creating local admin "${ ADMIN.login }"…` );
 	wp( [ 'user', 'create', ADMIN.login, ADMIN.email, '--role=administrator', `--user_pass=${ ADMIN.password }`, '--skip-plugins', '--skip-themes' ] );
 
+	const productionSlugs = [ ...new Set( productionPlugins.map( pluginSlug ) ) ].sort();
+	if ( site ) {
+		writeJson( SITE_PLUGINS_FILE, { site: site.id, home: site.home, plugins: productionSlugs } );
+	} else {
+		rmSync( SITE_PLUGINS_FILE, { force: true } );
+	}
 	activatePluginSet();
+	comparePluginSet( productionSlugs, !! site );
 	// WP-CLI's search-replace skips settings stored as PHP objects (Borlabs Cookie,
 	// Elementor…): rewrite those with the plugins' classes loaded.
 	console.log( 'Replacing URLs in plugin settings stored as objects…' );
@@ -77,7 +110,7 @@ export default async function resetDb( args ) {
 	for ( const quirk of activeQuirks() ) {
 		await quirk.afterReset?.( context );
 	}
-	fixUploadsFiles( [ [ productionUrl, localUrl ], [ productionHost, localHost ] ] );
+	fixUploadsFiles( [ ...uploads, [ productionUrl, localUrl ], [ productionHost, localHost ] ] );
 	await runUpdates();
 	await ( await projectHooks() ).afterReset?.( context );
 	await createTestUsers();
@@ -92,6 +125,32 @@ export default async function resetDb( args ) {
 		console.warn( `Couldn't load the home page to warm up caches: ${ error.message }` );
 	}
 	console.log( `\nDone. Log in at ${ localUrl }/wp-admin/ as ${ ADMIN.login } / ${ ADMIN.password }` );
+}
+
+/**
+ * Warn when the selected plugins (tests/versions.json) differ from the ones
+ * active on production (the dump's active_plugins, plus a network's
+ * network-activated plugins).
+ */
+function comparePluginSet( productionSlugs, multisite ) {
+	const versions = readActiveVersions();
+	const excluded = new Set( Object.keys( versions.excluded ?? {} ) );
+	const production = new Set( productionSlugs );
+	const selected = new Set( Object.keys( versions.plugins ) );
+	const notSelected = [ ...production ].filter( ( slug ) => ! selected.has( slug ) && ! excluded.has( slug ) ).sort();
+	if ( notSelected.length ) {
+		console.warn( `Active on production, not in tests/versions.json (add to "plugins" or "excluded"): ${ notSelected.join( ', ' ) }` );
+	}
+	// From a multisite, tests/versions.json may list other sites' plugins too (left inactive here).
+	const notActive = [ ...selected ].filter( ( slug ) => ! production.has( slug ) ).sort();
+	if ( notActive.length && ! multisite ) {
+		console.warn( `In tests/versions.json, not active on production: ${ notActive.join( ', ' ) }` );
+	}
+}
+
+/** "dir/file.php" → "dir"; a single-file plugin "file.php" → "file". */
+function pluginSlug( file ) {
+	return file.includes( '/' ) ? file.split( '/' )[ 0 ] : file.replace( /\.php$/, '' );
 }
 
 function newestDump() {

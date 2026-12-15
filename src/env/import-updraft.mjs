@@ -12,16 +12,20 @@
 //   -plugins.zip, -plugins2.zip…   → <store>/plugins/<slug>/<version>/ for versions not in the store yet
 //   -themes.zip…                   → <store>/themes/<slug>/<version>/ (themes listed in tests/versions.json)
 //   -uploads.zip, -uploads2.zip…   → env/data/uploads/ (replaces its contents)
+//                                    multisite: only the site's (config `site`): sites/<id>/, or
+//                                    for the main site everything but sites/
 //   -others.zip…                   → env/data/languages/ (only the languages/ folder)
 // Numbered zips are parts of one archive: they are extracted on top of each other,
 // in part order. Incremental backups (later parts with a later date but the same
 // backup ID) belong to the same set, so later increments overwrite older files.
-// tests/versions.json is updated to the plugin and theme versions found in the backup.
+// tests/versions.json is updated to the plugin and theme versions found in the
+// backup, and `core` to the WordPress version in the dump's header.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, copyFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, copyFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { DATA_DIR, ENV_DIR, PLUGIN_STORE, THEME_STORE, VERSIONS_FILE } from '../config.mjs';
+import { DATA_DIR, ENV_DIR, PLUGIN_STORE, ROOT, THEME_STORE, VERSIONS_FILE } from '../config.mjs';
 import { fail, moveDir, pluginVersion, readVersions, rel, themeVersion, userPath, writeJson } from '../lib.mjs';
+import { chosenSite, describeSite, readDumpHeader } from './multisite.mjs';
 
 const UPLOADS_DIR = join( DATA_DIR, 'uploads' );
 const DB_DIR = join( DATA_DIR, 'db' );
@@ -57,7 +61,7 @@ export default function importUpdraft( args ) {
 			importCode( 'themes', set.files.themes, THEME_STORE, versions.themes, themeVersion );
 		}
 		if ( set.files.uploads.length ) {
-			importUploads( set.files.uploads );
+			importUploads( set.files.uploads, set.files.db[ 0 ] ?? newestDump() );
 		}
 		if ( set.files.others.length ) {
 			importLanguages( set.files.others );
@@ -142,6 +146,28 @@ function importDatabase( file ) {
 	const target = join( DB_DIR, `updraft-${ date }.sql.gz` );
 	copyFileSync( file, target );
 	console.log( `Database → ${ rel( target ) }` );
+	const header = readDumpHeader( file );
+	if ( header.wordpress && versions.core !== header.wordpress ) {
+		changes.push( `core ${ versions.core } → ${ header.wordpress }` );
+		versions.core = header.wordpress;
+	}
+	const wpEnvFile = join( ROOT, '.wp-env.json' );
+	const phpVersion = existsSync( wpEnvFile ) ? JSON.parse( readFileSync( wpEnvFile, 'utf8' ) ).phpVersion : null;
+	if ( header.php && phpVersion && String( phpVersion ) !== header.php ) {
+		console.warn( `Production runs PHP ${ header.php }, .wp-env.json has phpVersion ${ phpVersion }: change it to match.` );
+	}
+	const site = chosenSite( header );
+	if ( site ) {
+		console.log( `Multisite backup: env:reset-db imports ${ describeSite( site ) }` );
+	}
+}
+
+function newestDump() {
+	if ( ! existsSync( DB_DIR ) ) {
+		return null;
+	}
+	return readdirSync( DB_DIR ).filter( ( f ) => /\.sql(\.gz)?$/.test( f ) && ! f.startsWith( '.' ) )
+		.map( ( f ) => join( DB_DIR, f ) ).sort( ( a, b ) => statSync( b ).mtimeMs - statSync( a ).mtimeMs )[ 0 ] ?? null;
 }
 
 /** Extract all parts into one folder, so archives split across zips merge. */
@@ -198,8 +224,20 @@ function importCode( folder, files, store, listed, getVersion ) {
 	}
 }
 
-function importUploads( files ) {
-	const root = extractParts( files, 'uploads' );
+function importUploads( files, dump ) {
+	let root = extractParts( files, 'uploads' );
+	// A network keeps the other sites' uploads in sites/<id>/.
+	const site = dump ? chosenSite( readDumpHeader( dump ) ) : null;
+	if ( site && ! site.isMain ) {
+		root = join( root, 'sites', String( site.id ) );
+		if ( ! existsSync( root ) ) {
+			fail( `The uploads backup has no sites/${ site.id }/ folder for ${ describeSite( site ) }.` );
+		}
+	} else if ( site ) {
+		rmSync( join( root, 'sites' ), { recursive: true, force: true } );
+	} else if ( ! dump && existsSync( join( root, 'sites' ) ) ) {
+		console.warn( 'The uploads contain a sites/ folder (multisite), but there is no database to tell which site: importing all of it.' );
+	}
 	mkdirSync( UPLOADS_DIR, { recursive: true } );
 	// Empty the folder instead of deleting it: it's bind-mounted into the running containers.
 	for ( const entry of readdirSync( UPLOADS_DIR ) ) {

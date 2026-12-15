@@ -4,7 +4,7 @@ import { closeSync, copyFileSync, cpSync, existsSync, mkdirSync, openSync, readF
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import {
 	ACTIVE_VERSIONS_FILE, CLI_CONTAINER, CONTAINER_PROJECT_DIR, KIT_DIR, KIT_PHP_DIR, MU_PLUGINS_DIR,
-	PLUGIN_STORE, ROOT, THEME_STORE, VERSIONS_FILE, config,
+	PLUGIN_STORE, ROOT, SITE_PLUGINS_FILE, THEME_STORE, VERSIONS_FILE, config,
 } from './config.mjs';
 
 export function readJson( file ) {
@@ -317,10 +317,18 @@ export function listDirs( dir ) {
  * Put the plugins from tests/versions.json (or the selected override) into
  * active_plugins without running activation hooks, like on production
  * where they were already active. Then activate the project's theme.
+ * From a multisite, only those active on the imported site (env/site-plugins.json):
+ * tests/versions.json then lists the plugins of all sites that are tested.
  */
 export function activatePluginSet() {
 	const versions = readActiveVersions();
-	const wanted = new Set( Object.keys( versions.plugins ) );
+	let wanted = new Set( Object.keys( versions.plugins ) );
+	if ( existsSync( SITE_PLUGINS_FILE ) ) {
+		const site = readJson( SITE_PLUGINS_FILE );
+		const active = new Set( site.plugins );
+		wanted = new Set( [ ...wanted ].filter( ( slug ) => active.has( slug ) ) );
+		console.log( `Multisite: ${ wanted.size } of the ${ Object.keys( versions.plugins ).length } plugins in ${ relative( ROOT, VERSIONS_FILE ) } are active on site ${ site.site }` );
+	}
 	const installed = JSON.parse(
 		wp( [ 'plugin', 'list', '--fields=name,file', '--format=json', '--skip-plugins', '--skip-themes' ] )
 	);

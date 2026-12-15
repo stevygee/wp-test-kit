@@ -68,6 +68,7 @@ The theme's `env/` folder is gitignored. It holds everything that belongs to one
 | `env/data/updraft/`, `env/data/plugins/` | Default folders for `env:import-updraft` and `env:import-plugins` |
 | `env/mu-plugins/` | Mounted as `wp-content/mu-plugins`: the kit's mu-plugin plus the theme's own (`tests/mu-plugins/`). Rewritten on `env:use`, `env:sync` and every start |
 | `env/active-versions.json` | The versions selected by `env:use` |
+| `env/site-plugins.json` | Multisite: the plugins active on the imported site (written by `env:reset-db`) |
 | `env/test-users.json` | The test users the `users` hook returned |
 | `env/urls.json` | The pages the tests visit (`urls` hook plus `tests/fixtures.json`) |
 | `env/auth/` | Saved logins of the admin and test users (reused for 12 hours while they still work) |
@@ -91,7 +92,7 @@ The plugin and theme store is shared by all projects: `~/.wp-test-kit/plugins/<s
 }
 ```
 
-`manual` lists plugins that aren't on wordpress.org (or whose wordpress.org slug is a different plugin). `excluded` lists plugins that are never stored or loaded. `env:import-updraft` updates the versions from the backup, but WordPress core isn't in the backup, so update `core` yourself.
+`manual` lists plugins that aren't on wordpress.org (or whose wordpress.org slug is a different plugin). `excluded` lists plugins that are never stored or loaded. `env:import-updraft` updates the plugin and theme versions from the backup, and `core` from the WordPress version in the database dump's header. It also warns when the dump's PHP version differs from `phpVersion` in `.wp-env.json`.
 
 ## Before/after an update
 
@@ -126,9 +127,9 @@ All commands are `wp-test-kit <command>`; `init` sets up npm scripts with the sa
 | `env:use [slug=version…] [--latest] [--allow-missing]` | Select versions and write `.wp-env.override.json` |
 | `env:sync [--force]` | Copy the selected versions into wp-env's WordPress installs (done on every start); `--force` copies everything again, e.g. after editing files in the store |
 | `env:after-start` | wp-env's `afterStart` hook: PHP settings, copy, activate the plugin set, DB updates |
-| `env:import-updraft [folder \| file]` | Import an UpdraftPlus backup. Without a named set, each type (database, plugins, themes, uploads, others) comes from the newest set that has it, since UpdraftPlus often keeps uploads in their own set. Numbered and incremental parts are extracted on top of each other. Plugins and themes go into the store and update `tests/versions.json`. Uploads **replace** `env/data/uploads/`. The database is copied to `env/data/db/`, and `env:reset-db` imports it. Encrypted backups aren't supported |
+| `env:import-updraft [folder \| file]` | Import an UpdraftPlus backup. Without a named set, each type (database, plugins, themes, uploads, others) comes from the newest set that has it, since UpdraftPlus often keeps uploads in their own set. Numbered and incremental parts are extracted on top of each other. Plugins and themes go into the store and update `tests/versions.json`. Uploads **replace** `env/data/uploads/` (from a multisite, only the chosen site's: see [Multisite](#multisite)). The database is copied to `env/data/db/`, and `env:reset-db` imports it. Encrypted backups aren't supported |
 | `env:import-plugins [folder \| zip]` | Store premium plugin zips under the version in their plugin header, also from vendor packages that contain the plugin zip |
-| `env:reset-db [dump]` | Import, rename the table prefix to `wp_`, replace URLs (also JSON-escaped, in serialized objects and in generated CSS/JS files in uploads), anonymize, create the admin, activate the plugin set, run DB updates, then the hooks `afterReset`, `users` and `urls` |
+| `env:reset-db [dump]` | Import (from a multisite: the chosen site, as a single site), rename the table prefix to `wp_`, replace URLs (also JSON-escaped, in serialized objects and in generated CSS/JS files in uploads), anonymize, create the admin, activate the plugin set and compare it with the plugins active on production, run DB updates, then the hooks `afterReset`, `users` and `urls` |
 | `env:users`, `env:urls` | Run the `users` / `urls` hook alone (after `env:users`, run `env:urls` too if pages depend on the users) |
 | `test:functional [suite…\|changed[:base]\|list] [playwright args]` | Functional suites (see below) |
 | `test:overrides` | Compare `@version` headers of template overrides with the selected plugin version's templates; exit code 1 when one is outdated |
@@ -146,6 +147,7 @@ Smoke, visual and editor tests run with Playwright directly (`playwright test -c
 |---|---|---|
 | `host` | `localhost` | Site host; the URL is `http://<host>:8888` (`:8889` with `TK_WP_ENV=tests`) |
 | `admin` | `test-admin` | Login of the local admin (password `password`) |
+| `site` | main site | Multisite backups: the site to import, as blog ID (`2`) or domain (`'example.org'`) ([Multisite](#multisite)) |
 | `slug` | folder name | The theme's folder name in WordPress |
 | `testsDir` | `tests` | |
 | `versions`, `fixtures`, `muPlugins`, `hooks` | `tests/versions.json`, `tests/fixtures.json`, `tests/mu-plugins`, `tests/hooks.mjs` | |
@@ -224,6 +226,19 @@ The baselines (`phpcs.baseline.xml`, `phpstan-baseline.neon`) hold the findings 
 - Template overrides (copies of plugin templates) fire the plugin's hooks and use the template loader's variables: exclude them from `WordPress.NamingConventions.PrefixAllGlobals` and ignore PHPStan's `variable.undefined` there.
 - Plugin functions and classes the theme calls: a stubs package (`scanFiles`), a small stub file of the classes the theme extends (PHPStan can't ignore "extends unknown class"), or an `ignoreErrors` entry with the reason.
 - Strings reused from a plugin's text domain: add that domain to `WordPress.WP.I18n`'s `text_domain`.
+
+## Multisite
+
+A backup of a multisite network holds all its sites. The kit imports one of them as a single site: set `site` in the config (blog ID or domain; default the main site), and `host` and `WP_HOME`/`WP_SITEURL` to the local host for that site. UpdraftPlus lists the network's sites in the dump's header, and the kit reads them from there.
+
+- `env:import-updraft` takes only that site's uploads: `uploads/sites/<id>/` for a site other than the main site, the uploads without `sites/` for the main site.
+- `env:reset-db` leaves the other sites' tables out while unpacking. After the import it:
+  - copies the network settings (`sitemeta`) the site has no option for into its options (a single site reads `get_site_option()` from there), except the ones only a network uses;
+  - drops the other sites' roles and settings in `usermeta`, and deletes users with no role on the site and no posts there;
+  - drops the network tables (`blogs`, `site`, `sitemeta`…), the other sites' tables and, for a site other than the main site, the main site's tables that the site has its own of (tables of network plugins stay);
+  - renames the site's tables (`wp_2_posts` → `wp_posts`) and prefixed options (`wp_2_user_roles`), and replaces its uploads URL (`…/wp-content/uploads/sites/2`) with the local `/wp-content/uploads` before the site's own URL.
+- Sites in a network use different plugins: list the plugins of every site you test in `tests/versions.json`. `env:reset-db` writes the plugins active on the imported site (its own plus the network-activated ones) to `env/site-plugins.json`, and only those are activated, also on every start. Plugins active there but missing from `tests/versions.json` are listed.
+- To switch sites, change `site`, `host` and `WP_HOME`/`WP_SITEURL`, run `npx wp-env start`, and `env:import-updraft` again if you have uploads, then `env:reset-db`. `env/` holds one site at a time (uploads, logins, reports, visual baseline).
 
 ## Safety of the local copy
 
