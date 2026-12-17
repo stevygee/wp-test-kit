@@ -1,6 +1,6 @@
 {
 	"name": "@stevygee/wp-test-kit",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"description": "Test WordPress themes against a copy of production: plugin version store, wp-env setup from UpdraftPlus backups, smoke, visual and functional Playwright tests",
 	"type": "module",
 	"bin": {
@@ -38,12 +38,15 @@
 	],
 	"repository": {
 		"type": "git",
-		"url": "git+ssh://git@github.com:stevygee/wp-test-kit.git"
+		"url": "git+https://github.com/stevygee/wp-test-kit.git"
 	},
 	"author": "Stefan Grassberger",
 	"license": "MIT",
 	"bugs": {
 		"url": "https://github.com/stevygee/wp-test-kit/issues"
 	},
-	"homepage": "https://github.com/stevygee/wp-test-kit#readme"
+	"homepage": "https://github.com/stevygee/wp-test-kit#readme",
+	"publishConfig": {
+		"access": "public"
+	}
 }

@@ -2,7 +2,7 @@
 
 All notable changes to `@stevygee/wp-test-kit`. Versions follow [semver](https://semver.org/); while 0.x, minor versions may break the config, hooks, exports or command names (with a migration note here).
 
-## Unreleased
+## 0.2.0 (2026-12-17)
 
 - Captured mails list their attachments (`attachments: [ { name, size, type } ]`).
 - Multisite backups: config `site` (blog ID or domain) picks the site to import as a single site. `env:import-updraft` takes only its uploads; `env:reset-db` leaves out the other sites' tables, copies network settings into the site's options, keeps only the site's users and roles, renames its tables, replaces its uploads URL, and activates only the plugins active on that site (`env/site-plugins.json`).
