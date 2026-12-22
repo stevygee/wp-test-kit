@@ -1,6 +1,6 @@
 {
 	"name": "@stevygee/wp-test-kit",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"description": "Test WordPress themes against a copy of production: plugin version store, wp-env setup from UpdraftPlus backups, smoke, visual and functional Playwright tests",
 	"type": "module",
 	"bin": {
