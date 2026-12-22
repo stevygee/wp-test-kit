@@ -9,8 +9,9 @@
 | `src/lib.mjs` | WP-CLI in the containers (`wp`, `sql`, `wpEval`, `wpEvalFile`, `wpEnvRun`), container lookup, versions, `syncCode` / `syncMuPlugins`, `activatePluginSet`, translations, plugin/theme header versions |
 | `src/quirks.mjs` | Built-in handling of common plugins (WooCommerce, Elementor, Borlabs Cookie, Discount Rules): `afterUpdates`, `afterReset`, `hideSelectors`, `blockAjaxActions`, applied when the plugin is in the selected set |
 | `src/env/*.mjs` | `env:*` commands. `updates.mjs` (`runUpdates`) is shared by `after-start` and `reset-db`. `multisite.mjs` reads the dump header (WordPress and PHP version, the network's sites), picks the configured site, filters the dump and turns the site into a single site (`extractSite`) |
-| `src/test/*.mjs` | `test:functional` (suite runner, `suitesFor()`), `test:overrides`, `test:compare`, `check` (`composer lint` + `test:functional changed`) |
+| `src/test/*.mjs` | `test:functional` (suite runner, `suitesFor()`), `test:overrides`, `test:compare`, `test:a11y`, `check` (`composer lint` + the PHP tests in `check.php` + `test:functional changed`) |
 | `src/playwright/` | Everything the browser tests import: `pw.mjs` (the project's Playwright), `fixtures.mjs` (`test`, `expect`), `configs.mjs` (`define*Config`), global setups, `auth.mjs`, `mail.mjs`, `pages.mjs`, `smoke.mjs`, `editor.mjs` (block-editor check), `step-reporter.mjs`. `index.mjs` is the `./playwright` export |
+| `src/a11y/` | Parts of `test:a11y`: `worker.mjs` (audits in a worker thread), `report.mjs` (grouping, baseline, HTML summary), `lighthouse.mjs` (the project's Lighthouse) |
 | `src/index.mjs` | The main export: Node helpers for specs, hooks and scripts |
 | `src/init.mjs` | `init`: copies `templates/`, patches `.wp-env.json`, `.gitignore` and `package.json` |
 | `src/init-lint.mjs` | `init:lint`: copies `lint-templates/` with the placeholders (`__PREFIX__`, `__TEXT_DOMAIN__`, `__PHP__`…) filled in, adds WooCommerce stubs when WooCommerce is in the plugin set |
@@ -39,6 +40,9 @@
 - **The shared store** lives outside the project: only the host needs to see it (copies are made from the host). Anything the containers read (dumps, PHP helpers, mu-plugins) has to be inside the theme folder.
 - **Tables are always `wp_`** after `env:reset-db`, so SQL helpers may hard-code the prefix.
 - **Quirks are keyed by plugin slug** and live in the kit, so a new project using the same plugins needs no code. Anything site-specific goes into the project's hooks or config instead.
+- **`test:a11y` is not a Playwright test.** It must run against sites without wp-env (`env/urls.json` and the logins don't exist in CI), and Lighthouse drives its own tab. Playwright only starts Chrome, with a debugging port. Each worker has its own Chrome and its own thread, because Lighthouse keeps global state.
+- **`test:a11y` logs in by opening the site once** with the login in the URL. Chrome then answers that site's basic-auth challenges itself. Lighthouse's `extraHeaders` would send the login to every host the page contacts.
+- **`test:a11y` hides that Chrome is automated** (`navigator.webdriver`). Cookie dialogs that skip bots would otherwise never be audited.
 - **Browser isolation**: the browser sends everything except the site's own host to a proxy that doesn't exist (cheaper than routing every request through Node). Any request to another host that still gets an answer fails the test.
 
 ## Pitfalls

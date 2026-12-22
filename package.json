@@ -26,7 +26,13 @@
 	},
 	"peerDependencies": {
 		"@playwright/test": ">=1.49",
-		"@wordpress/env": ">=10"
+		"@wordpress/env": ">=10",
+		"lighthouse": ">=13"
+	},
+	"peerDependenciesMeta": {
+		"lighthouse": {
+			"optional": true
+		}
 	},
 	"keywords": [
 		"wordpress",

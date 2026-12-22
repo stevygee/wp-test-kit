@@ -9,4 +9,4 @@ import { ROOT } from '../config.mjs';
 const pkg = createRequire( join( ROOT, 'package.json' ) ).resolve( '@playwright/test/package.json' );
 const playwright = await import( pathToFileURL( join( dirname( pkg ), 'index.mjs' ) ).href );
 
-export const { test: baseTest, expect, defineConfig, devices, request } = playwright;
+export const { test: baseTest, expect, chromium, defineConfig, devices, request } = playwright;

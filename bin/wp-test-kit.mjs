@@ -14,7 +14,8 @@ const COMMANDS = {
 	'test:functional': [ '../src/test/functional.mjs', 'run functional suites: [suite …|changed[:base]|list] [playwright args]' ],
 	'test:overrides': [ '../src/test/overrides.mjs', 'compare template overrides with the plugins\' templates' ],
 	'test:compare': [ '../src/test/compare.mjs', 'compare two smoke-test reports: [before after]' ],
-	check: [ '../src/test/check.mjs', 'after a code change: composer lint, then the functional suites for the changes: [base branch]' ],
+	'test:a11y': [ '../src/test/a11y.mjs', 'Lighthouse accessibility audits of all pages: [--site name] [--baseline] [--help]' ],
+	check: [ '../src/test/check.mjs', 'after a code change: composer lint, PHP tests, then the functional suites for the changes: [base branch]' ],
 };
 
 const [ name, ...args ] = process.argv.slice( 2 );

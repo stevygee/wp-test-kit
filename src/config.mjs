@@ -66,12 +66,23 @@ export const config = {
 		groups: {},
 		...user.functional,
 	},
+	check: {
+		php: [],
+		...user.check,
+	},
+	a11y: {
+		sites: {},
+		postTypes: [ 'posts' ],
+		baseline: `${ testsDir }/lighthouse-a11y.baseline.json`,
+		...user.a11y,
+	},
 };
 
 export const ENV_DIR = join( ROOT, 'env' );
 export const DATA_DIR = join( ENV_DIR, 'data' );
 export const LOG_DIR = join( ENV_DIR, 'logs' );
 export const REPORT_DIR = join( ENV_DIR, 'reports' );
+export const A11Y_DIR = join( ENV_DIR, 'a11y' );
 export const DEBUG_LOG = join( LOG_DIR, 'debug.log' );
 export const MAIL_DIR = join( LOG_DIR, 'mail' );
 export const AUTH_DIR = join( ENV_DIR, 'auth' );

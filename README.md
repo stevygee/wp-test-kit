@@ -7,6 +7,7 @@ Test a WordPress theme against a local copy of production before and after updat
 - **wp-env** setup with fast WP-CLI (`docker exec` plus an opcache file cache) and a tuned PHP opcache.
 - **Playwright** configs and fixtures: requests to other hosts are blocked so live tracking and payment accounts are never contacted, logins are saved, and mails are captured.
 - **Block-editor check**: opens posts, templates and template parts in the editor and fails on invalid or unregistered blocks.
+- **Accessibility test**: Lighthouse audits of every page, on the local copy or any other site (also in CI), with a baseline of known issues.
 - **PHP linting** starter (PHPCS with the WordPress Coding Standards, PHPStan) with baselines, and one `check` command for after a code change.
 - **Runners**: smoke reports with a before/after comparison, a visual baseline, functional suites with a `changed` mode that runs only the suites the uncommitted changes touch, and a check for outdated template overrides.
 
@@ -76,6 +77,7 @@ The theme's `env/` folder is gitignored. It holds everything that belongs to one
 | `env/logs/requests/` | PHP messages per smoke-test page (requests sent with an `X-Test-Id` header) |
 | `env/logs/mail/` | Mails the site "sent" during the last functional run, one JSON file each |
 | `env/reports/` | Smoke-test reports (JSON and screenshots) |
+| `env/a11y/` | Accessibility reports |
 | `env/visual-baseline/` | Reference screenshots |
 
 The plugin and theme store is shared by all projects: `~/.wp-test-kit/plugins/<slug>/<version>/` and `~/.wp-test-kit/themes/<slug>/<version>/`. You can set another location with `store` in the config or the `TK_STORE` environment variable. Free plugins and themes are downloaded from wordpress.org when they're needed. Premium plugins come from the UpdraftPlus backup or from `env:import-plugins`. You can also unpack them into the store yourself or drop the vendor zip in as `<slug>/<version>.zip`.
@@ -133,8 +135,9 @@ All commands are `wp-test-kit <command>`; `init` sets up npm scripts with the sa
 | `env:users`, `env:urls` | Run the `users` / `urls` hook alone (after `env:users`, run `env:urls` too if pages depend on the users) |
 | `test:functional [suite…\|changed[:base]\|list] [playwright args]` | Functional suites (see below) |
 | `test:overrides` | Compare `@version` headers of template overrides with the selected plugin version's templates; exit code 1 when one is outdated |
+| `test:a11y [--site name] [--baseline] …` | Lighthouse accessibility audits (see [Accessibility test](#accessibility-test)) |
 | `init:lint` | Set up PHP linting (see [Linting](#linting)) |
-| `check [base branch]` | After a code change: `composer lint` (if `composer.json` has a `lint` script; Composer on the host, or in wp-env's cli container when it isn't installed), then `test:functional changed[:base]` (if there are suites). Exit code 1 when either fails |
+| `check [base branch]` | After a code change: `composer lint` (if `composer.json` has a `lint` script; Composer on the host, or in wp-env's cli container when it isn't installed), then the PHP tests in `check.php`, then `test:functional changed[:base]` (if there are suites). Exit code 1 when any of them fails |
 | `test:compare [before after]` | Compare the two newest smoke reports: new PHP messages, console errors, failed requests, status and redirect changes. Exit code 1 when something is new |
 
 Smoke, visual and editor tests run with Playwright directly (`playwright test -c tests/playwright.config.mjs`, `… -c tests/playwright.visual.config.mjs [--update-snapshots=all]`, `… -c tests/playwright.editor.config.mjs`).
@@ -161,6 +164,10 @@ Smoke, visual and editor tests run with Playwright directly (`playwright test -c
 | `functional.suites` | `{}` | `{ name: { description, specs: [ 'cart', 'mutating/order' ] } }`, spec names relative to `functional.dir` without `.spec.mjs` |
 | `functional.rules` | `[]` | `[ { match: RegExp, suites: [ … ] \| ( match ) => [ … ], hint?: 'visual' \| 'smoke' } ]`: changed file → suites, first match wins |
 | `functional.groups` | `{}` | `{ projectName: [ specs ] }`: specs that change the database |
+| `check.php` | `[]` | Plain PHP tests that `check` runs, e.g. `[ 'tests/php/prices-test.php' ]` (paths relative to the theme). They run without WordPress, in wp-env's cli container (PHP version from `.wp-env.json`), or with the host's PHP when wp-env isn't running. A test fails with an exit code other than 0 |
+| `a11y.sites` | `{}` | Other sites for `test:a11y`: `{ name: 'https://…' }` or `{ name: { url, auth: 'PREFIX' } }` ([Accessibility test](#accessibility-test)) |
+| `a11y.postTypes` | `[ 'posts' ]` | REST names of the post types of which `test:a11y` tests the newest entry, besides all pages |
+| `a11y.baseline` | `tests/lighthouse-a11y.baseline.json` | Known accessibility issues |
 | `functional.dir`, `functional.config` | `tests/e2e/functional`, `tests/playwright.functional.config.mjs` | |
 
 ### Hooks
@@ -209,6 +216,41 @@ defineEditorTests( { templates: true } );
 ```
 
 It opens each page with an `id` in `env/urls.json` in the editor as the admin, and with `templates: true` every block template and template part of the active theme in the site editor. A test fails on invalid blocks (with the editor's reason, e.g. "Expected tag name h3, instead saw h2"), unregistered block types and JavaScript errors in the editor. Options: `pages` (names in `env/urls.json`; default all with an `id`), `posts` (more post IDs), `templates`, `ignoreConsole` (RegExps of console errors to ignore). Errors from the blocked requests to other hosts are always ignored. With the Classic Editor plugin, posts don't open in the block editor and the test says so.
+
+## Accessibility test
+
+```sh
+npm install --save-dev lighthouse        # optional peer dependency, needs Node 22.19+
+npm run test:a11y                        # the local site
+npm run test:a11y -- --site staging      # a site from a11y.sites
+npm run test:a11y -- --filter contact --device mobile
+```
+
+Runs Lighthouse's accessibility audits on all published pages plus the newest entry of each post type in `a11y.postTypes`, on mobile and desktop. The pages come from the site's REST API, so nothing needs to be installed there, and wp-env isn't needed for other sites. The report in `env/a11y/<site>-<date>/index.html` has the score per page and the issues grouped by rule and element, so that an issue in the header is listed once. `--limit <n>` tests only the first pages, `--workers <n>` sets the number of parallel audits (default: up to 6, depending on the CPU cores).
+
+- **Exit code**: 1 when a page couldn't be tested. Low scores don't fail the test.
+- **Baseline**: `--update-baseline` writes the issues found (rule and element selector) to `a11y.baseline`. With `--baseline`, issues that aren't in it fail the test and are marked "New" in the report.
+- **Sites with HTTP basic auth**: `{ url: 'https://staging.example.org', auth: 'STAGING_AUTH' }` reads the login from the environment variables `STAGING_AUTH_USER` and `STAGING_AUTH_PASSWORD`. It is sent only to that site and isn't in the report.
+- **Cookie dialogs** are shown and tested: unlike in the other browser tests, Chrome doesn't identify itself as automated, and `hideSelectors` doesn't apply.
+- **Other hosts** are blocked on the local site only.
+- **CI**: Chrome comes from Playwright (`npx playwright install chromium`), or set `CHROME_PATH` to an installed Chrome or Chromium. For example, in GitLab CI:
+
+  ```yaml
+  test:a11y:
+    image: node:22
+    variables:
+      CHROME_PATH: /usr/bin/chromium
+    before_script:
+      - apt-get update -qq && apt-get install -y -qq --no-install-recommends chromium
+    script:
+      - npm ci
+      - npm run test:a11y -- --site staging --baseline
+    artifacts:
+      when: always
+      paths: [ env/a11y/ ]
+  ```
+
+Lighthouse finds only part of all accessibility problems. Check with keyboard and screen reader too.
 
 ## Linting
 
@@ -267,6 +309,7 @@ Plugins under `excluded` are never loaded. Put caching, security, backup, mail a
 | `TK_WP_ENV=tests` | Use wp-env's tests site (port 8889) instead of the development site (see below) |
 | `TK_BASE_URL` | Another site URL |
 | `TK_STORE` | Another store folder |
+| `CHROME_PATH` | `test:a11y`: the Chrome or Chromium to use instead of Playwright's |
 
 **wp-env's tests site** (port 8889) runs next to the development site because wp-env always starts both, but no test or script uses it. It has its own database. On each start it gets the PHP settings and the selected plugin and theme versions, but the plugin set isn't activated and the DB updates don't run, so its database falls behind. It shares `env/data/uploads/`, `env/data/languages/` and `env/mu-plugins/` with the development site: generated files (Elementor's CSS, caches) and uploads one site writes or deletes change the other too. Use it as scratch space only (e.g. trying a theme or setting without touching the development database: export its database first, import it again afterwards), never to compare plugin sets.
 
