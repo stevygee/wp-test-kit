@@ -85,6 +85,8 @@ export const REPORT_DIR = join( ENV_DIR, 'reports' );
 export const A11Y_DIR = join( ENV_DIR, 'a11y' );
 export const DEBUG_LOG = join( LOG_DIR, 'debug.log' );
 export const MAIL_DIR = join( LOG_DIR, 'mail' );
+/** Progress of running tests, one file per run (progress-reporter.mjs). */
+export const PROGRESS_DIR = join( ENV_DIR, 'progress' );
 export const AUTH_DIR = join( ENV_DIR, 'auth' );
 export const URLS_FILE = join( ENV_DIR, 'urls.json' );
 export const TEST_USERS_FILE = join( ENV_DIR, 'test-users.json' );

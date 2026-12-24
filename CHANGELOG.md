@@ -2,6 +2,10 @@
 
 All notable changes to `@stevygee/wp-test-kit`. Versions follow [semver](https://semver.org/); while 0.x, minor versions may break the config, hooks, exports or command names (with a migration note here).
 
+## Unreleased
+
+- Playwright runs write their progress to `env/progress/` (new export `./progress-reporter`, part of all `define…Config()` functions), so other tools can show a progress bar.
+
 ## 0.3.0 (2026-12-22)
 
 - `test:a11y`: Lighthouse accessibility audits of all pages, on the local site or the sites in the new config field `a11y` (also with HTTP basic auth, e.g. staging in CI), with a report grouped by issue and a baseline. `lighthouse` is a new optional peer dependency. `init` adds the npm script.

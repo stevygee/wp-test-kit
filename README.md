@@ -78,6 +78,7 @@ The theme's `env/` folder is gitignored. It holds everything that belongs to one
 | `env/logs/mail/` | Mails the site "sent" during the last functional run, one JSON file each |
 | `env/reports/` | Smoke-test reports (JSON and screenshots) |
 | `env/a11y/` | Accessibility reports |
+| `env/progress/` | Progress of running Playwright tests |
 | `env/visual-baseline/` | Reference screenshots |
 
 The plugin and theme store is shared by all projects: `~/.wp-test-kit/plugins/<slug>/<version>/` and `~/.wp-test-kit/themes/<slug>/<version>/`. You can set another location with `store` in the config or the `TK_STORE` environment variable. Free plugins and themes are downloaded from wordpress.org when they're needed. Premium plugins come from the UpdraftPlus backup or from `env:import-plugins`. You can also unpack them into the store yourself or drop the vendor zip in as `<slug>/<version>.zip`.
@@ -205,6 +206,8 @@ import { ADMIN, sql, wp, wpEval, wpEvalFile } from '@stevygee/wp-test-kit';
 - **Speed**: page loads take most of the time, so visit each page as few times as possible. Make checks on the same page steps of one test (`test.step()` with `expect.soft()`), and put checks that change the page last. To see where the time goes, add `--reporter=list,./node_modules/@stevygee/wp-test-kit/src/playwright/step-reporter.mjs`.
 
 Playwright configs: `defineSmokeConfig()`, `defineFunctionalConfig()`, `defineVisualConfig( { stylePath } )` and `defineEditorConfig()` take overrides. `use` and `expect` are merged one level deep, and a `globalSetup` runs after the kit's own. Projects are `desktop` (1440×900 Chrome) and `mobile` (Pixel 7), plus one per functional group.
+
+Every run writes its progress to `env/progress/<process id>.json` once a second, so other tools can show it: `{ label, done, total, failed, secondsLeft, updatedAt, isFinished }` (`label` is the config's name, e.g. `visual`; `secondsLeft` is an estimate or `null`). `--reporter` and the `reporter` override replace this reporter; to keep it, add `@stevygee/wp-test-kit/progress-reporter`.
 
 ## Block-editor check
 

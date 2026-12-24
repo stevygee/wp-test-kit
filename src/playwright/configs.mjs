@@ -15,6 +15,9 @@ import { defineConfig, devices } from './pw.mjs';
 const here = import.meta.dirname;
 const testsDir = join( ROOT, config.testsDir );
 
+/** Writes env/progress/; an override of `reporter` replaces it too. */
+const PROGRESS = [ join( here, 'progress-reporter.mjs' ) ];
+
 const DESKTOP = { ...devices[ 'Desktop Chrome' ], viewport: { width: 1440, height: 900 } };
 const MOBILE = { ...devices[ 'Pixel 7' ] };
 
@@ -55,7 +58,7 @@ export function defineSmokeConfig( overrides = {} ) {
 		fullyParallel: true,
 		retries: 0,
 		timeout: 60_000,
-		reporter: [ [ 'list' ] ],
+		reporter: [ [ 'list' ], PROGRESS ],
 		globalSetup: join( here, 'smoke-setup.mjs' ),
 		use: baseUse(),
 		projects: viewports(),
@@ -81,7 +84,7 @@ export function defineFunctionalConfig( overrides = {} ) {
 		retries: 0,
 		timeout: 90_000,
 		expect: { timeout: 10_000 },
-		reporter: [ [ 'list' ] ],
+		reporter: [ [ 'list' ], PROGRESS ],
 		// No images (tests/fixtures: `metadata.images`); only the visual tests need them.
 		metadata: { images: false },
 		use: { ...baseUse(), trace: 'retain-on-failure' },
@@ -123,7 +126,7 @@ export function defineVisualConfig( { stylePath, ...overrides } = {} ) {
 				maxDiffPixelRatio: 0.002,
 			},
 		},
-		reporter: [ [ 'list' ], [ 'html', { outputFolder: join( ENV_DIR, 'visual-report' ), open: 'never' } ] ],
+		reporter: [ [ 'list' ], [ 'html', { outputFolder: join( ENV_DIR, 'visual-report' ), open: 'never' } ], PROGRESS ],
 		use: baseUse(),
 		projects: viewports(),
 	}, overrides );
@@ -143,7 +146,7 @@ export function defineEditorConfig( overrides = {} ) {
 		fullyParallel: true,
 		retries: 0,
 		timeout: 90_000,
-		reporter: [ [ 'list' ] ],
+		reporter: [ [ 'list' ], PROGRESS ],
 		use: { ...baseUse(), trace: 'retain-on-failure' },
 		projects: [ { name: 'desktop', use: DESKTOP } ],
 	}, overrides );

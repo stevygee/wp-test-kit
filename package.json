@@ -9,6 +9,7 @@
 	"exports": {
 		".": "./src/index.mjs",
 		"./playwright": "./src/playwright/index.mjs",
+		"./progress-reporter": "./src/playwright/progress-reporter.mjs",
 		"./step-reporter": "./src/playwright/step-reporter.mjs",
 		"./package.json": "./package.json"
 	},
