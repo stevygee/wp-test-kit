@@ -2,7 +2,7 @@
 
 All notable changes to `@stevygee/wp-test-kit`. Versions follow [semver](https://semver.org/); while 0.x, minor versions may break the config, hooks, exports or command names (with a migration note here).
 
-## Unreleased
+## 0.4.1 (2026-12-25)
 
 - Block-editor check: much faster for templates and posts shown in their template. It waits until all requests are answered and the blocks are loaded, no longer up to 15 s for an idle network.
 - `defineEditorConfig()` runs only `e2e/editor.spec.mjs`, no longer also a `functional/editor.spec.mjs`.
