@@ -139,7 +139,7 @@ export function defineVisualConfig( { stylePath, ...overrides } = {} ) {
 export function defineEditorConfig( overrides = {} ) {
 	return merge( {
 		testDir: join( testsDir, 'e2e' ),
-		testMatch: /editor\.spec\.mjs$/,
+		testMatch: /[\\/]e2e[\\/]editor\.spec\.mjs$/, // not functional/editor.spec.mjs
 		outputDir: join( ENV_DIR, 'test-results-editor' ),
 		globalSetup: join( here, 'editor-setup.mjs' ),
 		workers: 4,

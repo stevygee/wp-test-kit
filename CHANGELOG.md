@@ -2,6 +2,11 @@
 
 All notable changes to `@stevygee/wp-test-kit`. Versions follow [semver](https://semver.org/); while 0.x, minor versions may break the config, hooks, exports or command names (with a migration note here).
 
+## Unreleased
+
+- Block-editor check: much faster for templates and posts shown in their template. It waits until all requests are answered and the blocks are loaded, no longer up to 15 s for an idle network.
+- `defineEditorConfig()` runs only `e2e/editor.spec.mjs`, no longer also a `functional/editor.spec.mjs`.
+
 ## 0.4.0 (2026-12-24)
 
 - Playwright runs write their progress to `env/progress/` (new export `./progress-reporter`, part of all `define…Config()` functions), so other tools can show a progress bar.

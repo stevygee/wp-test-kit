@@ -61,6 +61,36 @@ async function validationMessage( msg ) {
 	return format.replace( /^Block validation:\s*/, '' ).replace( /%[sodif]/g, () => show( values.shift() ) ).replace( /`/g, '' );
 }
 
+/** The page's requests that have no answer yet, kept up to date. */
+function trackRequests( page ) {
+	const unanswered = new Set();
+	page.on( 'request', ( request ) => unanswered.add( request ) );
+	page.on( 'response', ( response ) => unanswered.delete( response.request() ) );
+	page.on( 'requestfinished', ( request ) => unanswered.delete( request ) );
+	page.on( 'requestfailed', ( request ) => unanswered.delete( request ) );
+	return unanswered;
+}
+
+/**
+ * Wait until all requests are answered and the number of blocks stays the same,
+ * both for a second (at most 15 s). Not `networkidle`: the editor never reads
+ * some answers to the end, so with templates the network never counts as idle.
+ */
+async function untilSettled( page, unanswered ) {
+	const countBlocks = () => page.evaluate( () => window.wp.data.select( 'core/block-editor' ).getGlobalBlockCount() );
+	const end = Date.now() + 15_000;
+	let count = await countBlocks();
+	let since = Date.now();
+	while ( Date.now() < end && Date.now() - since < 1000 ) {
+		await page.waitForTimeout( 100 );
+		const now = await countBlocks();
+		if ( unanswered.size || now !== count ) {
+			count = now;
+			since = Date.now();
+		}
+	}
+}
+
 const IGNORED_CONSOLE = [
 	// Requests to other hosts, blocked by the kit's proxy (fixtures.mjs).
 	/net::ERR_PROXY_CONNECTION_FAILED/,
@@ -98,6 +128,8 @@ export function defineEditorTests( { pages = null, posts = [], templates = false
 				} );
 				page.on( 'pageerror', ( error ) => errors.push( `pageerror: ${ error.message }` ) );
 
+				const unanswered = trackRequests( page );
+
 				await page.goto( target.url );
 				if ( await page.locator( 'a[href*="upgrade.php?step=1"]' ).count() ) {
 					throw new Error( 'WordPress asks for a database upgrade: run `wp core update-db` (npx wp-test-kit env:reset-db does it).' );
@@ -109,8 +141,8 @@ export function defineEditorTests( { pages = null, posts = [], templates = false
 				}, null, { timeout: 60_000 } ).catch( () => {
 					throw new Error( `The block editor didn't load for ${ target.url } (Classic Editor, or a JavaScript error?)` );
 				} );
-				// Template parts and patterns load after the editor.
-				await page.waitForLoadState( 'networkidle', { timeout: 15_000 } ).catch( () => {} );
+				// Template parts, patterns and previews load after the editor.
+				await untilSettled( page, unanswered );
 
 				const result = await page.evaluate( () => {
 					const { select } = window.wp.data;
