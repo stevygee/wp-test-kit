@@ -2,7 +2,7 @@
 
 All notable changes to `@stevygee/wp-test-kit`. Versions follow [semver](https://semver.org/); while 0.x, minor versions may break the config, hooks, exports or command names (with a migration note here).
 
-## Unreleased
+## 0.4.0 (2026-12-24)
 
 - Playwright runs write their progress to `env/progress/` (new export `./progress-reporter`, part of all `define…Config()` functions), so other tools can show a progress bar.
 
