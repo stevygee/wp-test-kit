@@ -2,7 +2,7 @@
 
 All notable changes to `@stevygee/wp-test-kit`. Versions follow [semver](https://semver.org/); while 0.x, minor versions may break the config, hooks, exports or command names (with a migration note here).
 
-## Unreleased
+## 0.5.0 (2026-12-26)
 
 - Test runs wait for each other, across all projects: at most two at a time (`TK_PARALLEL`), never the same suite twice, and visual baselines, `test:a11y` and the `env:*` commands that change the site run alone. So any suites can be started at once.
 - Each suite has its own results and report folders, named after its config file (`playwright.sweep.config.mjs` → `env/visual-results-sweep/`, `env/visual-report-sweep/`). The folders of the standard suites keep their names.
