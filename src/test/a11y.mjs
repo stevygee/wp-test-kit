@@ -18,6 +18,7 @@ import { parseArgs } from 'node:util';
 import { Worker } from 'node:worker_threads';
 import { A11Y_DIR, ROOT, SITE_URL, config } from '../config.mjs';
 import { groupIssues, markNewIssues, renderSummary, toBaseline } from '../a11y/report.mjs';
+import { waitForTurn } from '../queue.mjs';
 import { loadLighthouse } from '../a11y/lighthouse.mjs';
 import { chromium } from '../playwright/pw.mjs';
 
@@ -221,6 +222,8 @@ async function run( args ) {
 		throw new Error( `No ${ config.a11y.baseline }: create it with --update-baseline.` );
 	}
 	const baseline = options.baseline && ! updateBaseline ? JSON.parse( readFileSync( baselineFile, 'utf8' ) ) : null;
+
+	waitForTurn( 'a11y', { alone: true } ); // Lighthouse needs a quiet computer.
 
 	let urls;
 	try {

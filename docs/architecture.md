@@ -8,6 +8,7 @@
 | `src/config.mjs` | Finds the project root, loads `wp-test-kit.config.mjs`, fills in defaults; exports every path and setting (`ROOT`, `ENV_DIR`, `SITE_URL`, `ADMIN`, `PLUGIN_STORE`, `CONTAINER_PROJECT_DIR`…) and `projectHooks()` |
 | `src/lib.mjs` | WP-CLI in the containers (`wp`, `sql`, `wpEval`, `wpEvalFile`, `wpEnvRun`), container lookup, versions, `syncCode` / `syncMuPlugins`, `activatePluginSet`, translations, plugin/theme header versions |
 | `src/quirks.mjs` | Built-in handling of common plugins (WooCommerce, Elementor, Borlabs Cookie, Discount Rules): `afterUpdates`, `afterReset`, `hideSelectors`, `blockAjaxActions`, applied when the plugin is in the selected set |
+| `src/queue.mjs` | Decides which runs may work at the same time (`waitForTurn()`), and names suites after their config file (`suiteOf()`) |
 | `src/env/*.mjs` | `env:*` commands. `updates.mjs` (`runUpdates`) is shared by `after-start` and `reset-db`. `multisite.mjs` reads the dump header (WordPress and PHP version, the network's sites), picks the configured site, filters the dump and turns the site into a single site (`extractSite`) |
 | `src/test/*.mjs` | `test:functional` (suite runner, `suitesFor()`), `test:overrides`, `test:compare`, `test:a11y`, `check` (`composer lint` + the PHP tests in `check.php` + `test:functional changed`) |
 | `src/playwright/` | Everything the browser tests import: `pw.mjs` (the project's Playwright), `fixtures.mjs` (`test`, `expect`), `configs.mjs` (`define*Config`), global setups, `auth.mjs`, `mail.mjs`, `pages.mjs`, `smoke.mjs`, `editor.mjs` (block-editor check), `progress-reporter.mjs`, `step-reporter.mjs`. `index.mjs` is the `./playwright` export |
@@ -44,6 +45,12 @@
 - **`test:a11y` logs in by opening the site once** with the login in the URL. Chrome then answers that site's basic-auth challenges itself. Lighthouse's `extraHeaders` would send the login to every host the page contacts.
 - **`test:a11y` hides that Chrome is automated** (`navigator.webdriver`). Cookie dialogs that skip bots would otherwise never be audited.
 - **Browser isolation**: the browser sends everything except the site's own host to a proxy that doesn't exist (cheaper than routing every request through Node). Any request to another host that still gets an answer fails the test.
+
+- **The queue starts while the config is loaded** (`startSuite()` in `configs.mjs`). Playwright empties the results folder before any global setup, so waiting there would be too late. The `define…Config()` functions aren't async, so waiting blocks the process.
+- **The queue needs no lock.** Tickets are numbered in the order of the calls, and a run only looks at the ones before its own. Whether it may start doesn't depend on what later runs do. Numbers are times and never used again, so deleting a crashed run's ticket can't hit a new one. A ticket holds the start time of its process, because process IDs are reused, e.g. after a restart.
+- **One turn covers all child processes**: they inherit `TK_HAS_TURN`. That includes Playwright's workers, which load the config again, both steps of `test:functional`, and commands called in hooks.
+- **The suite's name comes from the call stack**, not from the arguments: workers load the config file too, but don't have `-c` in their arguments, and need the same results folder.
+- **No automatic retries.** They would hide real problems, and the queue removes the main cause of false failures.
 
 ## Pitfalls
 

@@ -8,8 +8,13 @@
 // Overrides are merged into the defaults (`use` and `expect` one level deep);
 // a `globalSetup` runs after the kit's own. Relative paths in overrides are
 // relative to the config file, as usual in Playwright.
+//
+// The name of the config file is the name of the suite (playwright.sweep.config.mjs
+// → sweep). Each suite has its own results folder and waits for its turn
+// (queue.mjs) here, because Playwright empties that folder before any setup runs.
 import { join } from 'node:path';
 import { ENV_DIR, ROOT, SITE_URL, config } from '../config.mjs';
+import { isInteractive, suiteOf, waitForTurn } from '../queue.mjs';
 import { defineConfig, devices } from './pw.mjs';
 
 const here = import.meta.dirname;
@@ -32,6 +37,26 @@ const viewports = () => [
 	{ name: 'mobile', use: MOBILE },
 ];
 
+/**
+ * The suite, from the name of the config file that calls a define…Config()
+ * function. From the call stack, because workers and editors load the file, too,
+ * but don't have it in their arguments.
+ */
+function startSuite( fallback ) {
+	const file = new Error().stack.match( /[^\\/\s(]+\.config\.[cm]?[jt]s(?=[:?])/ )?.[ 0 ];
+	const suite = file ? suiteOf( file ) : fallback;
+	const [ command, ...args ] = process.argv.slice( 2 );
+	if ( command === 'test' && ! isInteractive( args ) ) {
+		waitForTurn( suite, { alone: args.some( isBaseline ) } );
+	}
+	return suite;
+}
+
+/** Screenshots recorded while the computer is busy can be wrong. */
+const isBaseline = ( arg ) => /^(-u|--update-snapshots)(=(all|changed))?$/.test( arg );
+
+const resultsDir = ( suite ) => join( ENV_DIR, suite === 'smoke' ? 'test-results' : `test-results-${ suite }` );
+
 function merge( base, overrides ) {
 	const { globalSetup, use, expect, ...rest } = overrides;
 	return defineConfig( {
@@ -47,19 +72,23 @@ function merge( base, overrides ) {
 	} );
 }
 
-/** Smoke test: tests/e2e/smoke.spec.mjs, every page of env/urls.json on desktop and mobile. */
+/**
+ * Smoke test: tests/e2e/smoke.spec.mjs, every page of env/urls.json on desktop
+ * and mobile. Other suites can use it as a base; they don't write a smoke report.
+ */
 export function defineSmokeConfig( overrides = {} ) {
+	const suite = startSuite( 'smoke' );
 	return merge( {
 		testDir: join( testsDir, 'e2e' ),
 		testMatch: /smoke\.spec\.mjs$/,
-		outputDir: join( ENV_DIR, 'test-results' ),
+		outputDir: resultsDir( suite ),
 		// PHP messages are matched to pages by the X-Test-Id header, so pages can load in parallel.
 		workers: 4,
 		fullyParallel: true,
 		retries: 0,
 		timeout: 60_000,
 		reporter: [ [ 'list' ], PROGRESS ],
-		globalSetup: join( here, 'smoke-setup.mjs' ),
+		globalSetup: join( here, suite === 'smoke' ? 'smoke-setup.mjs' : 'sessions-setup.mjs' ),
 		use: baseUse(),
 		projects: viewports(),
 	}, overrides );
@@ -71,13 +100,14 @@ export function defineSmokeConfig( overrides = {} ) {
  * database) one test at a time on desktop, the groups side by side.
  */
 export function defineFunctionalConfig( overrides = {} ) {
+	const suite = startSuite( 'functional' );
 	const groups = config.functional.groups;
 	const specPattern = ( specs ) => new RegExp( `(^|[\\\\/])(${ specs.map( ( s ) => s.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' ).replace( /\//g, '[\\\\/]' ) ).join( '|' ) })\\.spec\\.mjs$` );
 	const mutating = Object.values( groups ).flat();
 	const readOnly = mutating.length ? { testIgnore: specPattern( mutating ) } : {};
 	return merge( {
 		testDir: join( ROOT, config.functional.dir ),
-		outputDir: join( ENV_DIR, 'test-results-functional' ),
+		outputDir: resultsDir( suite ),
 		globalSetup: join( here, 'functional-setup.mjs' ),
 		workers: 4,
 		fullyParallel: true,
@@ -106,9 +136,11 @@ export function defineFunctionalConfig( overrides = {} ) {
  * copy). `stylePath`: CSS that hides changing content during capture.
  */
 export function defineVisualConfig( { stylePath, ...overrides } = {} ) {
+	const suite = startSuite( 'visual' );
+	const suffix = suite === 'visual' ? '' : `-${ suite }`;
 	return merge( {
 		testDir: join( testsDir, 'e2e/visual' ),
-		outputDir: join( ENV_DIR, 'visual-results' ),
+		outputDir: join( ENV_DIR, `visual-results${ suffix }` ),
 		snapshotPathTemplate: join( ENV_DIR, 'visual-baseline', '{projectName}', '{arg}{ext}' ),
 		globalSetup: join( here, 'visual-setup.mjs' ),
 		workers: 6, // measured: 6 → 51 s, 4 → 63 s, 2 → 114 s
@@ -126,7 +158,7 @@ export function defineVisualConfig( { stylePath, ...overrides } = {} ) {
 				maxDiffPixelRatio: 0.002,
 			},
 		},
-		reporter: [ [ 'list' ], [ 'html', { outputFolder: join( ENV_DIR, 'visual-report' ), open: 'never' } ], PROGRESS ],
+		reporter: [ [ 'list' ], [ 'html', { outputFolder: join( ENV_DIR, `visual-report${ suffix }` ), open: 'never' } ], PROGRESS ],
 		use: baseUse(),
 		projects: viewports(),
 	}, overrides );
@@ -137,10 +169,11 @@ export function defineVisualConfig( { stylePath, ...overrides } = {} ) {
  * only, logged in as the admin.
  */
 export function defineEditorConfig( overrides = {} ) {
+	const suite = startSuite( 'editor' );
 	return merge( {
 		testDir: join( testsDir, 'e2e' ),
 		testMatch: /[\\/]e2e[\\/]editor\.spec\.mjs$/, // not functional/editor.spec.mjs
-		outputDir: join( ENV_DIR, 'test-results-editor' ),
+		outputDir: resultsDir( suite ),
 		globalSetup: join( here, 'editor-setup.mjs' ),
 		workers: 4,
 		fullyParallel: true,

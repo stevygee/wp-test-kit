@@ -207,6 +207,20 @@ import { ADMIN, sql, wp, wpEval, wpEvalFile } from '@stevygee/wp-test-kit';
 
 Playwright configs: `defineSmokeConfig()`, `defineFunctionalConfig()`, `defineVisualConfig( { stylePath } )` and `defineEditorConfig()` take overrides. `use` and `expect` are merged one level deep, and a `globalSetup` runs after the kit's own. Projects are `desktop` (1440×900 Chrome) and `mobile` (Pixel 7), plus one per functional group.
 
+The name of the config file is the name of the suite: `playwright.sweep.config.mjs` is `sweep` and writes to `env/visual-results-sweep/` and `env/visual-report-sweep/` (or, with the other `define…Config()` functions, to `env/test-results-sweep/`). `playwright.config.mjs` is `smoke`, and the only suite that writes a smoke report and empties the request logs. Visual suites share the baseline folder, so give their screenshots different names.
+
+### Running several suites
+
+Start as many suites as you like, also in several projects: they wait for each other and say what they are waiting for.
+
+- At most two run at the same time, because they share the computer. `TK_PARALLEL` changes the number.
+- The same suite of the same project never runs twice at once.
+- Visual baselines (`--update-snapshots`), `test:a11y` and the commands that change the database or the environment (all `env:*` except `env:import-plugins`) run alone.
+- They start in the order they were called.
+- `--list`, `--ui` and the VS Code extension don't wait.
+
+Each run leaves a ticket in `~/.wp-test-kit/running/`. Tickets of runs that crashed are ignored. The kit can't see other programs: don't build the theme or change the database by hand while tests run. `npx wp-env start` waits for running tests, too, in its last step (`env:after-start`), but wp-env doesn't show the message.
+
 Every run writes its progress to `env/progress/<process id>.json` once a second, so other tools can show it: `{ label, done, total, failed, secondsLeft, updatedAt, isFinished }` (`label` is the config's name, e.g. `visual`; `secondsLeft` is an estimate or `null`). `--reporter` and the `reporter` override replace this reporter; to keep it, add `@stevygee/wp-test-kit/progress-reporter`.
 
 ## Block-editor check
@@ -312,6 +326,7 @@ Plugins under `excluded` are never loaded. Put caching, security, backup, mail a
 | `TK_WP_ENV=tests` | Use wp-env's tests site (port 8889) instead of the development site (see below) |
 | `TK_BASE_URL` | Another site URL |
 | `TK_STORE` | Another store folder |
+| `TK_PARALLEL` | How many suites run at the same time (default 2, see [Running several suites](#running-several-suites)) |
 | `CHROME_PATH` | `test:a11y`: the Chrome or Chromium to use instead of Playwright's |
 
 **wp-env's tests site** (port 8889) runs next to the development site because wp-env always starts both, but no test or script uses it. It has its own database. On each start it gets the PHP settings and the selected plugin and theme versions, but the plugin set isn't activated and the DB updates don't run, so its database falls behind. It shares `env/data/uploads/`, `env/data/languages/` and `env/mu-plugins/` with the development site: generated files (Elementor's CSS, caches) and uploads one site writes or deletes change the other too. Use it as scratch space only (e.g. trying a theme or setting without touching the development database: export its database first, import it again afterwards), never to compare plugin sets.

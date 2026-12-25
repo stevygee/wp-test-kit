@@ -18,6 +18,9 @@ const COMMANDS = {
 	check: [ '../src/test/check.mjs', 'after a code change: composer lint, PHP tests, then the functional suites for the changes: [base branch]' ],
 };
 
+// They change the database or files the tests use, so no test may run next to them.
+const ALONE = [ 'env:use', 'env:sync', 'env:after-start', 'env:import-updraft', 'env:reset-db', 'env:users', 'env:urls' ];
+
 const [ name, ...args ] = process.argv.slice( 2 );
 if ( ! COMMANDS[ name ] ) {
 	console.log( 'Usage: wp-test-kit <command> [arguments]\n' );
@@ -27,4 +30,8 @@ if ( ! COMMANDS[ name ] ) {
 	process.exit( name && ! [ 'help', '--help', '-h' ].includes( name ) ? 1 : 0 );
 }
 const module = await import( new URL( COMMANDS[ name ][ 0 ], import.meta.url ) );
+if ( ALONE.includes( name ) ) {
+	const { waitForTurn } = await import( '../src/queue.mjs' );
+	waitForTurn( name, { alone: true } );
+}
 await module.default( args );

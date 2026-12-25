@@ -22,6 +22,7 @@ There are no tests in this repo. Check changes in a reference project: a theme n
 
 - env scripts: `npm run env:use`, `npx wp-env start`, `npm run env:reset-db` (≈2 min, replaces its database)
 - browser tooling: `npm run test:functional` (≈3 min; expected: all passed), `npm run test:smoke` then `npm run test:compare` (no new problems), `npm run test:visual`
+- queue: a throwaway project in the scratchpad (a `wp-test-kit.config.mjs`, `env/urls.json` with `[]`, `node_modules` linked to a reference project) whose specs only sleep; set `HOME` to an empty folder to get a separate queue
 - `test:a11y`: `npm run test:a11y -- --limit 3` in a project with `lighthouse` installed, and once with `--site` for a site from its config
 - linting / `check`: `composer lint` and `npm run check` there (expected: lint passes with the baselines)
 - block-editor check: the reference project may use the Classic Editor. Then test on wp-env's tests site (`TK_WP_ENV=tests`): export its DB first, activate a block theme, deactivate Classic Editor, create posts with broken blocks, run a config from the scratchpad that imports the kit by absolute path, and import the DB again afterwards

@@ -18,6 +18,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, config } from '../config.mjs';
+import { isInteractive, waitForTurn } from '../queue.mjs';
 
 const HINTS = {
 	visual: 'npm run test:visual (layout or templates changed)',
@@ -123,6 +124,10 @@ export default function functional( args ) {
 		{ specs: specs.filter( ( s ) => mutating.has( s ) ), projects: ! projects.length || projects.includes( 'mutating' ) ? groupProjects : projects.filter( ( p ) => groupProjects.includes( p ) ) },
 	].filter( ( step ) => step.specs.length && step.projects.length );
 
+	// One turn for both steps; the config would only wait for the first.
+	if ( steps.length && ! isInteractive( rest ) ) {
+		waitForTurn( 'functional' );
+	}
 	let status = 0;
 	for ( const step of steps ) {
 		const run = spawnSync( 'npx', [ 'playwright', 'test', '-c', config.functional.config, ...step.specs.map( file ), ...step.projects.flatMap( ( p ) => [ '--project', p ] ), '--no-deps', ...rest ], { cwd: ROOT, stdio: 'inherit' } );

@@ -4,7 +4,7 @@
 // A test uses one with `test.use( { storageState: authFile( ADMIN.login ) } )`.
 // The files are written by the global setups (ensureSessions) and reused for
 // 12 hours, as long as they still log in (not after a wp-env restart).
-import { existsSync, mkdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { ADMIN, AUTH_DIR, SITE_URL, TEST_USERS_FILE, TEST_USER_PASSWORD } from '../config.mjs';
 import { hasPlugin, readJson, rel, sql } from '../lib.mjs';
@@ -41,7 +41,10 @@ async function logIn( login, password ) {
 		if ( ! state.cookies.some( ( c ) => c.name.startsWith( 'wordpress_logged_in_' ) ) ) {
 			throw new Error( `Login as ${ login } failed (HTTP ${ response.status() }). Run \`npm run env:users\`?` );
 		}
-		await context.storageState( { path: authFile( login ) } );
+		// Renamed into place, because another suite may be reading the file.
+		const draft = `${ authFile( login ) }.${ process.pid }.tmp`;
+		await context.storageState( { path: draft } );
+		renameSync( draft, authFile( login ) );
 	} finally {
 		await context.dispose();
 	}

@@ -3,8 +3,9 @@
 //   { label, done, total, failed, secondsLeft, updatedAt, isFinished }
 // It prints nothing. The define…Config() functions run it next to the normal reporters.
 import { mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { PROGRESS_DIR } from '../config.mjs';
+import { suiteOf } from '../queue.mjs';
 
 export default class ProgressReporter {
 	done = 0;
@@ -14,8 +15,7 @@ export default class ProgressReporter {
 
 	onBegin( config, suite ) {
 		this.total = suite.allTests().length;
-		// playwright.visual.config.mjs → visual, playwright.config.mjs → smoke
-		this.label = basename( config.configFile ?? '' ).match( /^playwright\.(\w+)\.config/ )?.[ 1 ] ?? 'smoke';
+		this.label = suiteOf( config.configFile ?? '' );
 		mkdirSync( PROGRESS_DIR, { recursive: true } );
 		this.removeOld();
 		this.write();

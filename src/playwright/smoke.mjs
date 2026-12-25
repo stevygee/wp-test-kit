@@ -14,6 +14,9 @@ import { expect, test } from './fixtures.mjs';
 
 /** Set once per run by the smoke global setup. */
 function reportDir() {
+	if ( ! process.env.TK_REPORT_LABEL ) {
+		throw new Error( 'Smoke tests need a config named playwright.config.mjs or playwright.smoke.config.mjs.' );
+	}
 	const dir = join( REPORT_DIR, process.env.TK_REPORT_LABEL );
 	mkdirSync( dir, { recursive: true } );
 	return dir;
